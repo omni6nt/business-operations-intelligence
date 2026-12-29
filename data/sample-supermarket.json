@@ -1,0 +1,30 @@
+{
+  "business": { "name": "Northstar Market (fictional)", "industry": "supermarket", "currency": "NGN", "demonstration_data": true },
+  "product": {
+    "id": "RICE-001",
+    "name": "25 kg bag of rice",
+    "unit": "bags",
+    "current_stock": 24,
+    "average_daily_sales": 12,
+    "selling_price_per_unit": 4200,
+    "standard_supplier_unit_cost": 2500,
+    "urgent_supplier_unit_cost": 3200
+  },
+  "supplier": {
+    "name": "Harbour Wholesale (fictional)",
+    "standard_lead_time_days": 4,
+    "urgent_lead_time_days": 1,
+    "standard_delivery_fee": 8000,
+    "urgent_delivery_fee": 18000
+  },
+  "finance": { "available_cash_for_replenishment": 150000, "approved_procurement_budget": 125000 },
+  "sales_history": [
+    { "date": "2026-12-22", "units_sold": 10 },
+    { "date": "2026-12-23", "units_sold": 11 },
+    { "date": "2026-12-24", "units_sold": 12 },
+    { "date": "2026-12-25", "units_sold": 13 },
+    { "date": "2026-12-26", "units_sold": 12 },
+    { "date": "2026-12-27", "units_sold": 14 },
+    { "date": "2026-12-28", "units_sold": 12 }
+  ]
+}
