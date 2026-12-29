@@ -28,11 +28,9 @@ The API accepts POST only (plus OPTIONS preflight), validates a small allowlist 
 
 ## Deployment layout
 
-Deploy `sites/supplier` as its own Vercel project root. Its static page is the supplier's independent origin and `api/quote.js` is its serverless quote endpoint. Deploy the buyer separately; configure the buyer's exact production origin in the supplier project's `BUYER_ORIGIN` environment variable before testing cross-origin requests.
+Run `npm run build`, then deploy `dist/supplier` as its own Vercel project root. Its static page is the supplier's independent origin and `api/quote.js` is its serverless quote endpoint. Deploy the buyer separately; configure the buyer's exact production origin in the supplier project's `BUYER_ORIGIN` environment variable before testing cross-origin requests.
 
 ## Remaining work
 
 - Publish and test the supplier site on HTTPS.
-- Add its conforming agent manifest, network definition, action bridge and unchanged official browser runtime.
-- Wire the buyer's owner-approved option-selection UI to `requestSupplierQuote`.
 - Run end-to-end browser tests against the two deployed origins.

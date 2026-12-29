@@ -1,0 +1,11 @@
+body { margin: 0; background: #f4f5f1; color: #18231f; font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 860px; margin: 0 auto; padding: 24px 16px 64px; }
+section { margin: 20px 0; padding: 20px; background: #fff; border: 1px solid #dfe3dc; border-radius: 12px; }
+h2 { margin-top: 0; }
+.notice, #quote { padding: 12px; background: #eef2ea; border-radius: 8px; }
+#options { padding: 0; list-style: none; }
+#options li { padding: 12px 0; border-top: 1px solid #dfe3dc; }
+#options button, #supplier-consent button { padding: 8px 14px; font: inherit; }
+#supplier-consent { max-width: 460px; border: 1px solid #8a938c; border-radius: 12px; }
+/* Every request to a supplier is approved on its own, so this choice is not offered. */
+.ns-consent button[data-d="always"] { display: none; }

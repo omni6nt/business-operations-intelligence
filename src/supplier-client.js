@@ -20,7 +20,11 @@ export async function requestSupplierQuote({supplierOrigin,sku,quantity,delivery
   });
   const payload=await response.json();
   if(!response.ok||payload?.ok!==true) throw new Error(payload?.reason||"Supplier quote request failed.");
-  const q=payload.quote;
+  return checkSupplierQuote(payload.quote,{sku,quantity,deliveryType});
+}
+
+// Every quote passes this check, whether it came from the HTTP endpoint or from the supplier's agent.
+export function checkSupplierQuote(q,{sku,quantity,deliveryType}) {
   if(!q||q.sku!==sku||q.quantity!==quantity||q.deliveryType!==deliveryType||q.currency!=="NGN"||q.orderPlaced!==false||q.synthetic!==true) {
     throw new Error("Supplier returned a quote that does not match the approved request.");
   }

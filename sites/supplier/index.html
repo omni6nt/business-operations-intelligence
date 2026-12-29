@@ -6,7 +6,9 @@
   <meta name="description" content="A fictional independent supplier website for the Business Operations Intelligence demonstration.">
   <title>Harbour Wholesale — Supplier Portal (Demo)</title>
   <link rel="stylesheet" href="./styles.css">
+  <link rel="agent-manifest" href="./agent-manifest.json">
   <script type="module" src="./supplier.js"></script>
+  <script type="module" src="./assistant.js"></script>
 </head>
 <body>
   <header class="topbar">
@@ -50,6 +52,17 @@
       <p>The buyer sends only the product SKU, quantity and requested delivery type. Its cash balance, budget, sales history and internal records are not part of the supplier request.</p>
       <p><strong>Quote endpoint:</strong> <code>POST /api/quote</code></p>
       <p><strong>What this does not do:</strong> accept an order, reserve stock, collect payment or guarantee delivery.</p>
+    </section>
+    <section class="assistant" aria-labelledby="assistant-heading">
+      <h2 id="assistant-heading">Ask Harbour Wholesale</h2>
+      <p>The assistant can quote rice. It cannot place orders or take payment. Your messages go to the AI provider you choose in the settings.</p>
+      <p id="assistant-status" role="status">Starting the assistant…</p>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <div data-ns-slot="chat"></div>
+        <div data-ns-slot="agents"></div>
+        <div data-ns-slot="settings"></div>
+      </div>
     </section>
   </main>
   <footer>Harbour Wholesale is a fictional supplier created for a software demonstration.</footer>

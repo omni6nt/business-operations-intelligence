@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="A demonstration of business operations intelligence for a fictional supermarket.">
+    <title>Business Operations Intelligence (demo)</title>
+    <link rel="stylesheet" href="./styles.css">
+    <link rel="agent-manifest" href="./agent-manifest.json">
+    <script type="module" src="./site.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Business Operations Intelligence</h1>
+      <p class="notice">Demonstration only. Northstar Market and its supplier are fictional. Nothing here places an order or moves money.</p>
+      <section aria-labelledby="alert-title">
+        <h2 id="alert-title">Loading the sample business…</h2>
+        <p id="alert-text"></p>
+        <ul id="findings"></ul>
+      </section>
+      <section aria-labelledby="options-heading">
+        <h2 id="options-heading">Options</h2>
+        <p id="recommendation"></p>
+        <ul id="options"></ul>
+        <p id="quote" role="status">No supplier has been contacted.</p>
+      </section>
+      <section aria-labelledby="assistant-heading">
+        <h2 id="assistant-heading">Ask the operations team</h2>
+        <p>Optional. The page above works without an AI key. Your messages go to the AI provider you choose in the settings. Your cash and budget amounts are not sent to it.</p>
+        <p id="assistant-status" role="status">Starting the assistant…</p>
+        <div id="agent-app">
+          <div data-ns-slot="header"></div>
+          <div data-ns-slot="chat"></div>
+          <div data-ns-slot="agents"></div>
+          <div data-ns-slot="settings"></div>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

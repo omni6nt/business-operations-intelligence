@@ -1,0 +1,3 @@
+# Same bytes on every system: the checksums of the vendored files depend on it.
+* text=auto eol=lf
+vendor/** -text

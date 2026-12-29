@@ -24,7 +24,7 @@ A separate fictional supplier site lives in `sites/supplier`. It has its own sta
 
 The quote is synthetic, expires after ten minutes and states `orderPlaced: false`. It does not reserve stock, accept an order, collect payment or promise real delivery.
 
-The independent supplier endpoint and buyer client are implemented; publishing the conforming agent manifest/runtime and deploying both origins remain outstanding.
+Both sites are also built as open agentic websites, using the unmodified official runtime. The owner can get a quote from the supplier's published agent action with one approval and no AI key, or ask the optional assistant. Both pass the official checks on local copies. They are not deployed yet. See [docs/agentic-web.md](docs/agentic-web.md).
 
 ## Run locally
 
@@ -35,21 +35,25 @@ npm test
 npm run demo
 ```
 
-The supplier site can be served with a static host that supports its `api/quote.js` serverless function. Deploy `sites/supplier` as the Vercel project root and configure `BUYER_ORIGIN` to the exact buyer-site origin before enabling cross-origin browser requests.
+`npm run build` writes both sites to `dist/`. The supplier's `api/quote.js` needs a host that runs serverless functions. Deploy `dist/supplier` as the Vercel project root and configure `BUYER_ORIGIN` to the exact buyer-site origin before enabling cross-origin browser requests.
 
 ## Project structure
 
 - `data/sample-supermarket.json` — synthetic sales, stock, supplier and finance records.
 - `src/engine.js` — deterministic stockout detection and purchasing scenarios.
 - `src/supplier-client.js` — owner-approved cross-origin quote client and local finance assessment.
-- `sites/supplier` — independent fictional supplier portal and quote endpoint.
+- `src/supplier-agent.js` — owner-approved quote through the supplier's published agent action.
+- `sites/buyer` — the business's page, its agents and what they may read.
+- `sites/supplier` — independent fictional supplier portal, quote endpoint and quotation agent.
+- `scripts` — site build and official checks.
+- `vendor/agentic-web` — unmodified official runtime and build tools.
 - `tests` and `*.test.js` — automated tests.
 
 ## Not implemented yet
 
-- Buyer-facing operations dashboard and file uploads.
-- Published supplier agent manifest, network definition, action bridge and unchanged official browser runtime.
-- Deployed cross-origin browser journey and conformance checks.
-- AI chat or autonomous purchasing.
+- The designed buyer workflow and file uploads. The current buyer page is plain.
+- Deployment, and conformance checks on the deployed addresses.
+- A run with a real AI model.
+- Autonomous purchasing, which is not planned.
 
 The core stockout and quotation journey is designed to work without an AI API key. Any AI chat will remain an optional enhancement.

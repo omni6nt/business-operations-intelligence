@@ -16,6 +16,8 @@ Following from the same rule:
 
 ## Open defects
 
+The `src/supplier-client.js` rows are about the HTTP client. The buyer page now uses `src/supplier-agent.js`, which refuses redirects, has time limits and shows the exact request for approval, and `sites/buyer/desk.js` uses the quoted lead time. Unusual expiry times and extra fields are still accepted on both routes.
+
 | Defect | Where | Effect |
 |---|---|---|
 | The supplier page's own form is refused in production | `sites/supplier/api/quote.js` | Browsers send `Origin` on same-site POST requests, and the supplier's own origin is not on the allowed list, so the form gets a 403 |
@@ -30,6 +32,6 @@ The origin list only restricts browsers. Requests with no `Origin` header are an
 
 ## Next three tasks, in order
 
-1. Make both sites conforming open agentic websites: manifest, network definition, action bridge and the unmodified official runtime. Nothing in the repository meets this requirement yet. `sites/supplier/lib/quote.js` has no server dependencies, so the supplier's action bridge can call it directly in the browser.
+1. **Done on local copies on 30 December, see [agentic-web.md](agentic-web.md).** Make both sites conforming open agentic websites: manifest, network definition, action bridge and the unmodified official runtime. `sites/supplier/lib/quote.js` has no server dependencies, so the supplier's action bridge can call it directly in the browser.
 2. Feed the supplier's quoted price and lead time back into the option comparison, and close the supplier client defects above.
 3. Build the buyer page: sample business, alert, department findings, options, approval, quote, updated decision.
