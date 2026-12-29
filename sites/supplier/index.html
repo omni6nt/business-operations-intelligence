@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A fictional independent supplier website for the Business Operations Intelligence demonstration.">
+  <title>Harbour Wholesale — Supplier Portal (Demo)</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./supplier.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./"><span class="brand-mark">H</span><span>Harbour Wholesale</span></a>
+    <span class="status">DEMO SUPPLIER</span>
+  </header>
+  <main>
+    <section class="hero">
+      <p class="eyebrow">INDEPENDENT SUPPLIER WEBSITE</p>
+      <h1>Wholesale supply,<br><em>without the guesswork.</em></h1>
+      <p class="lede">A separate supplier site that can return a structured quotation to an authorised business website.</p>
+      <div class="demo-notice">Fictional supplier and prices. Demonstration only — no real goods are sold and no order is placed.</div>
+    </section>
+    <section class="product-card">
+      <div class="product-icon" aria-hidden="true">25<span>kg</span></div>
+      <div class="product-copy">
+        <p class="eyebrow">PRODUCT · RICE-001</p>
+        <h2>Premium long-grain rice</h2>
+        <p>25 kg bag · Wholesale supply</p>
+      </div>
+    </section>
+    <section class="pricing">
+      <article><span>Standard delivery</span><strong>₦2,500 <small>/ bag</small></strong><p>₦8,000 delivery · 4 days</p></article>
+      <article class="featured"><span>Urgent delivery</span><strong>₦3,200 <small>/ bag</small></strong><p>₦18,000 delivery · 1 day</p></article>
+    </section>
+    <section class="quote-panel">
+      <div>
+        <p class="eyebrow">LIVE DEMONSTRATION</p>
+        <h2>Request a sample quote</h2>
+        <p>This form uses the same quote function exposed to the buyer website.</p>
+      </div>
+      <form id="quote-form">
+        <label>Quantity (bags)<input name="quantity" type="number" min="1" max="500" value="30" required></label>
+        <label>Delivery speed<select name="deliveryType"><option value="urgent">Urgent · 1 day</option><option value="standard">Standard · 4 days</option></select></label>
+        <button type="submit">Generate quotation</button>
+      </form>
+      <div id="quote-result" class="quote-result" aria-live="polite">No quotation requested yet.</div>
+    </section>
+    <section class="trust">
+      <h2>A separate business endpoint</h2>
+      <p>The buyer sends only the product SKU, quantity and requested delivery type. Its cash balance, budget, sales history and internal records are not part of the supplier request.</p>
+      <p><strong>Quote endpoint:</strong> <code>POST /api/quote</code></p>
+      <p><strong>What this does not do:</strong> accept an order, reserve stock, collect payment or guarantee delivery.</p>
+    </section>
+  </main>
+  <footer>Harbour Wholesale is a fictional supplier created for a software demonstration.</footer>
+</body>
+</html>
