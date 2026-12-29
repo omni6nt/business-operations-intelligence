@@ -27,7 +27,19 @@ export async function requestSupplierQuote({supplierOrigin,sku,quantity,delivery
   for(const key of ["unitPrice","subtotal","deliveryFee","total","leadTimeDays"]) {
     if(!Number.isFinite(q[key])||q[key]<0) throw new Error(`Supplier quote contains an invalid ${key}.`);
   }
+  if(q.unitPrice<=0||q.leadTimeDays<=0) throw new Error("Supplier quote contains an invalid price or lead time.");
   if(q.subtotal!==q.unitPrice*quantity||q.total!==q.subtotal+q.deliveryFee) throw new Error("Supplier quote totals do not reconcile.");
   if(typeof q.quoteId!=="string"||typeof q.validUntil!=="string"||Number.isNaN(Date.parse(q.validUntil))) throw new Error("Supplier quote is missing its identity or expiry.");
+  if(Date.parse(q.validUntil)<=Date.now()) throw new Error("Supplier quote has expired. Request a fresh quotation.");
   return q;
+}
+
+export function assessQuoteAgainstFinance(quote, finance) {
+  if(!quote||!Number.isFinite(quote.total)||quote.total<0) throw new TypeError("A valid supplier quote is required.");
+  if(!finance||!Number.isFinite(finance.available_cash_for_replenishment)||!Number.isFinite(finance.approved_procurement_budget)) {
+    throw new TypeError("Valid local finance limits are required.");
+  }
+  const affordableByCash=quote.total<=finance.available_cash_for_replenishment;
+  const withinBudget=quote.total<=finance.approved_procurement_budget;
+  return {total:quote.total,affordableByCash,withinBudget,eligible:affordableByCash&&withinBudget};
 }
