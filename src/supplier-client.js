@@ -1,0 +1,33 @@
+const ALLOWED_DELIVERY_TYPES=new Set(["urgent","standard"]);
+function assertSupplierOrigin(value){
+  let url;
+  try{url=new URL(value);}catch{throw new TypeError("A valid supplier website URL is required.");}
+  const local=["localhost","127.0.0.1","[::1]"].includes(url.hostname);
+  if(url.protocol!=="https:"&&!(local&&url.protocol==="http:")) throw new TypeError("Supplier requests require HTTPS outside local development.");
+  if(url.username||url.password) throw new TypeError("Supplier URL must not contain credentials.");
+  return url.origin;
+}
+export async function requestSupplierQuote({supplierOrigin,sku,quantity,deliveryType,approved=false,fetchImpl=fetch}){
+  if(approved!==true) throw new Error("Supplier contact requires the owner's explicit approval.");
+  const origin=assertSupplierOrigin(supplierOrigin);
+  if(typeof sku!=="string"||sku.length>40) throw new TypeError("A valid product SKU is required.");
+  if(!Number.isSafeInteger(quantity)||quantity<1||quantity>500) throw new RangeError("Quantity must be a whole number between 1 and 500.");
+  if(!ALLOWED_DELIVERY_TYPES.has(deliveryType)) throw new TypeError("Delivery type must be urgent or standard.");
+  const response=await fetchImpl(`${origin}/api/quote`,{
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({sku,quantity,deliveryType})
+  });
+  const payload=await response.json();
+  if(!response.ok||payload?.ok!==true) throw new Error(payload?.reason||"Supplier quote request failed.");
+  const q=payload.quote;
+  if(!q||q.sku!==sku||q.quantity!==quantity||q.deliveryType!==deliveryType||q.currency!=="NGN"||q.orderPlaced!==false||q.synthetic!==true) {
+    throw new Error("Supplier returned a quote that does not match the approved request.");
+  }
+  for(const key of ["unitPrice","subtotal","deliveryFee","total","leadTimeDays"]) {
+    if(!Number.isFinite(q[key])||q[key]<0) throw new Error(`Supplier quote contains an invalid ${key}.`);
+  }
+  if(q.subtotal!==q.unitPrice*quantity||q.total!==q.subtotal+q.deliveryFee) throw new Error("Supplier quote totals do not reconcile.");
+  if(typeof q.quoteId!=="string"||typeof q.validUntil!=="string"||Number.isNaN(Date.parse(q.validUntil))) throw new Error("Supplier quote is missing its identity or expiry.");
+  return q;
+}
