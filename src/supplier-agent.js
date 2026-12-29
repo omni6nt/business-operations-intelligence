@@ -3,6 +3,7 @@
 // It finds the supplier the way the specification describes: the network URL leads to the
 // site's agent-manifest.json, which names the network and its action bridge. The action then
 // runs on the supplier's own origin.
+import { useApproval } from "./approval.js";
 import { checkSupplierQuote } from "./supplier-client.js";
 
 const ACTION = "get_quote";
@@ -10,12 +11,12 @@ const ACTION = "get_quote";
 /**
  * @param options.networkUrl The supplier's network, such as https://supplier.example/harbour_wholesale.
  * @param options.request Exactly { sku, quantity, deliveryType }. Nothing else is sent.
- * @param options.approved Must be true: the owner approved this request to this supplier.
+ * @param options.approval From approveRequest(), for exactly this supplier and request. Used up here.
  * @param options.Bridge The official runtime's ActionBridgeClient.
  */
-export async function requestQuoteFromAgentSite({ networkUrl, request, approved = false, Bridge, fetchImpl = fetch }) {
-  if (approved !== true) throw new Error("Supplier contact requires the owner's explicit approval.");
+export async function requestQuoteFromAgentSite({ networkUrl, request, approval, Bridge, fetchImpl = fetch }) {
   const { sku, quantity, deliveryType } = request;
+  useApproval(approval, { networkUrl, request });
   const { bridgeUrl, brand } = await discoverSupplier(networkUrl, fetchImpl);
   const bridge = new Bridge(bridgeUrl, brand);
   try {

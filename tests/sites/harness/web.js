@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import https from "node:https";
 import path from "node:path";
 
+import { runFunction } from "../../../scripts/local-function.mjs";
 import { makeCertificate } from "./certificate.js";
 
 export const MODEL_HOST = "api.otari.ai";
@@ -72,6 +73,13 @@ export class TestWeb {
 
     if (host === MODEL_HOST) {
       return this.answerAsModel(request, response, pathname, body);
+    }
+    if (pathname === "/api/quote" && this.functions?.[host]) {
+      return runFunction(this.functions[host], request, response, body);
+    }
+    if (pathname.endsWith(".woff2") && this.sites[host]) {
+      response.writeHead(200, { "content-type": "font/woff2" });
+      return response.end(await readFile(path.join(this.sites[host], pathname)));
     }
     let text = null;
     if (this.sites[host] && !pathname.includes("..")) {

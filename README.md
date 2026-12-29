@@ -12,11 +12,24 @@ The deterministic engine compares three choices:
 
 | Option | Quantity | Delivery | Total estimated cost | Assessment |
 |---|---:|---:|---:|---|
-| Urgent order | 60 bags | 1 day | ₦210,000 | Arrives in time, but exceeds sample cash and budget |
-| Smaller urgent order | 30 bags | 1 day | ₦114,000 | Arrives in time and fits sample cash and budget |
-| Wait for standard order | 60 bags | 4 days | ₦158,000 | Arrives after projected stockout and exceeds sample budget |
+| Urgent order | 60 bags | 1 day | ₦2,394,000 | Arrives in time, but exceeds sample cash and budget |
+| Smaller urgent order | 30 bags | 1 day | ₦1,206,000 | Arrives in time and fits sample cash and budget |
+| Wait for standard order | 60 bags | 4 days | ₦2,384,000 | Arrives after projected stockout and exceeds sample cash and budget |
 
-All prices and lead times are illustrative sample data, not market quotes.
+All terms are synthetic, not market quotes. The unit price is set at a published December 2026 average. See [docs/pricing.md](docs/pricing.md).
+
+## The owner's journey
+
+No AI key is needed for any of this.
+
+1. **Try sample business** opens a fictional supermarket.
+2. The page shows the problem, a chart of the shelf emptying, and what Sales, Stock, Buying and Money found. Each finding opens to the records behind it.
+3. Three orders are compared side by side.
+4. The owner sets out a supplier, product, quantity and delivery type, and reviews the exact request.
+5. Only after approval does the page contact the supplier's website. One approval covers one request.
+6. The supplier's quote comes back with its expiry. The page redoes the comparison with the quoted terms and says whether the quote works.
+
+The page cannot place an order or make a payment.
 
 ## Supplier website: first integration slice
 
@@ -33,6 +46,7 @@ Requires Node.js 20 or newer. No third-party packages or API keys are required.
 ```bash
 npm test
 npm run demo
+npm run dev      # both websites, at http://localhost:8201 and http://127.0.0.1:8202
 ```
 
 `npm run build` writes both sites to `dist/`. The supplier's `api/quote.js` needs a host that runs serverless functions. Deploy `dist/supplier` as the Vercel project root and configure `BUYER_ORIGIN` to the exact buyer-site origin before enabling cross-origin browser requests.
@@ -42,16 +56,17 @@ npm run demo
 - `data/sample-supermarket.json` — synthetic sales, stock, supplier and finance records.
 - `src/engine.js` — deterministic stockout detection and purchasing scenarios.
 - `src/supplier-client.js` — owner-approved cross-origin quote client and local finance assessment.
+- `src/approval.js` — an owner's approval of one exact request, used once.
 - `src/supplier-agent.js` — owner-approved quote through the supplier's published agent action.
 - `sites/buyer` — the business's page, its agents and what they may read.
 - `sites/supplier` — independent fictional supplier portal, quote endpoint and quotation agent.
-- `scripts` — site build and official checks.
+- `scripts` — site build, local server and official checks.
 - `vendor/agentic-web` — unmodified official runtime and build tools.
 - `tests` and `*.test.js` — automated tests.
 
 ## Not implemented yet
 
-- The designed buyer workflow and file uploads. The current buyer page is plain.
+- Uploads of a business's own files.
 - Deployment, and conformance checks on the deployed addresses.
 - A run with a real AI model.
 - Autonomous purchasing, which is not planned.

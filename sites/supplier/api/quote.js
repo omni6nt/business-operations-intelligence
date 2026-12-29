@@ -14,16 +14,25 @@ function allowedOrigins() {
   ]);
 }
 
+// The supplier's own page. Browsers send an Origin header with its form too, and page code
+// cannot change that header or Host, so equal hosts mean the request came from this site.
+function isOwnPage(origin, host) {
+  let url;
+  try { url = new URL(origin); } catch { return false; }
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  return url.origin === origin && url.host === host && (url.protocol === "https:" || (local && url.protocol === "http:"));
+}
+
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   const origin = req.headers.origin;
   const allowed = allowedOrigins();
+  res.setHeader("Vary", "Origin");
   if (origin && allowed.has(origin)) {
     res.setHeader("Access-Control-Allow-Origin", origin);
-    res.setHeader("Vary", "Origin");
     res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
     res.setHeader("Access-Control-Allow-Headers", "Content-Type");
-  } else if (origin) {
+  } else if (origin && !isOwnPage(origin, req.headers.host)) {
     return res.status(403).json({ ok: false, reason: "This origin is not authorised to request demo quotes." });
   }
 

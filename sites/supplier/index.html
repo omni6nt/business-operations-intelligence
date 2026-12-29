@@ -26,14 +26,15 @@
       <div class="product-icon" aria-hidden="true">25<span>kg</span></div>
       <div class="product-copy">
         <p class="eyebrow">PRODUCT · RICE-001</p>
-        <h2>Premium long-grain rice</h2>
+        <h2>Long-grain rice</h2>
         <p>25 kg bag · Wholesale supply</p>
       </div>
     </section>
     <section class="pricing">
-      <article><span>Standard delivery</span><strong>₦2,500 <small>/ bag</small></strong><p>₦8,000 delivery · 4 days</p></article>
-      <article class="featured"><span>Urgent delivery</span><strong>₦3,200 <small>/ bag</small></strong><p>₦18,000 delivery · 1 day</p></article>
+      <article><span>Standard delivery</span><strong>{{standard_unitPrice}} <small>/ bag</small></strong><p>{{standard_deliveryFee}} delivery, {{standard_leadTimeDays}} day(s)</p></article>
+      <article class="featured"><span>Urgent delivery</span><strong>{{urgent_unitPrice}} <small>/ bag</small></strong><p>{{urgent_deliveryFee}} delivery, {{urgent_leadTimeDays}} day(s)</p></article>
     </section>
+    <p class="price-note">These prices are synthetic. The unit price is set at a <a href="{{reference_url}}">published December 2026 market average</a>. Delivery fees and times are invented.</p>
     <section class="quote-panel">
       <div>
         <p class="eyebrow">LIVE DEMONSTRATION</p>
@@ -42,7 +43,7 @@
       </div>
       <form id="quote-form">
         <label>Quantity (bags)<input name="quantity" type="number" min="1" max="500" value="30" required></label>
-        <label>Delivery speed<select name="deliveryType"><option value="urgent">Urgent · 1 day</option><option value="standard">Standard · 4 days</option></select></label>
+        <label>Delivery speed<select name="deliveryType"><option value="urgent">Urgent, {{urgent_leadTimeDays}} day(s)</option><option value="standard">Standard, {{standard_leadTimeDays}} day(s)</option></select></label>
         <button type="submit">Generate quotation</button>
       </form>
       <div id="quote-result" class="quote-result" aria-live="polite">No quotation requested yet.</div>

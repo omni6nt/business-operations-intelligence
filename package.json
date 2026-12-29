@@ -4,6 +4,6 @@
   "private": true,
   "type": "module",
   "description": "Deterministic operational intelligence prototype for a configurable multi-agent business operations platform.",
-  "scripts": { "test": "node --test", "demo": "node src/demo.js", "build": "node scripts/build-sites.mjs", "check:official": "node scripts/official-check.mjs" },
+  "scripts": { "test": "node --test", "demo": "node src/demo.js", "dev": "node scripts/dev.mjs", "build": "node scripts/build-sites.mjs", "check:official": "node scripts/official-check.mjs" },
   "engines": { "node": ">=20" }
 }

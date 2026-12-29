@@ -1,36 +1,43 @@
-// Starts the page. The quote button works without an AI key. The assistant is separate, so
+// Starts the page. The whole journey works without an AI key. The assistant is separate, so
 // the page still works if it cannot start.
 import { guardConsent } from "./consent.js";
-import { SUPPLIER_NETWORK } from "./config.js";
+import { approveRequest } from "./lib/approval.js";
 import { requestQuoteFromAgentSite } from "./lib/supplier-agent.js";
-import { askOwner, desk, showBrief, showQuote, showStatus } from "./page.js";
+import { askOwner, openWorkspace, readOrder, receiveQuote, showMessage } from "./page.js";
 
 let asking = false;
 
-async function askSupplier(optionId) {
-  if (asking) return;
+document.querySelector("#start").addEventListener("click", () => openWorkspace());
+
+document.querySelector("#order-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const order = readOrder();
+  if (asking || !order) return;
   asking = true;
+  const { supplier, request } = order;
+  const button = document.querySelector("#review");
   try {
-    const request = desk.quoteRequest(optionId);
-    const host = new URL(SUPPLIER_NETWORK).host;
-    if (!(await askOwner(request, host))) {
-      showStatus("Cancelled. The supplier was not contacted.");
+    if (!(await askOwner(order))) {
+      showMessage("cancelled", "You cancelled the request", `${supplier.name} was not contacted.`);
       return;
     }
-    showStatus(`Asking ${host} for a quote…`);
+    // Made here, from the button the owner pressed, and used up by the request below.
+    const approval = approveRequest({ networkUrl: supplier.network, request });
+    button.disabled = true;
+    showMessage("waiting", `Asking ${supplier.name} for a quote`, "Waiting for its answer.");
     const { ActionBridgeClient } = await import("./runtime/action-transport.js");
-    const quote = await requestQuoteFromAgentSite({
-      networkUrl: SUPPLIER_NETWORK, request, approved: true, Bridge: ActionBridgeClient,
-    });
-    showQuote(desk.assessQuote(optionId, quote));
+    const quote = await requestQuoteFromAgentSite({ networkUrl: supplier.network, request, approval, Bridge: ActionBridgeClient });
+    receiveQuote(request, quote, supplier.name);
   } catch (error) {
-    showQuote({ ok: false, reason: error.message });
+    showMessage("failed", "No usable quote", `${error.message} Nothing was ordered. You can review the request and try again.`);
   } finally {
     asking = false;
+    button.disabled = false;
+    const title = document.querySelector("#decision-title");
+    title.scrollIntoView({ block: "start" });
+    title.focus({ preventScroll: true });
   }
-}
-
-showBrief(askSupplier);
+});
 
 const status = document.querySelector("#assistant-status");
 try {
@@ -39,7 +46,7 @@ try {
     originUrl: new URL("./", import.meta.url).href,
     sandboxWorkerUrl: new URL("./runtime/sandbox-worker.js", import.meta.url).href,
   });
-  guardConsent(engine, (reason) => showStatus(`The assistant's request to the supplier was blocked because ${reason}. Nothing was sent.`));
+  guardConsent(engine, (reason) => showMessage("blocked", "A request was stopped", `The assistant's request to the supplier was not sent, because ${reason}.`));
   status.textContent = "The assistant is ready.";
 } catch (error) {
   status.textContent = "The assistant could not load. The rest of this page still works.";

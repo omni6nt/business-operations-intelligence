@@ -8,8 +8,10 @@ import { after, before, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { buildSites } from "../../scripts/build-sites.mjs";
+import { approveRequest } from "../../src/approval.js";
 import { requestQuoteFromAgentSite } from "../../src/supplier-agent.js";
-import { createQuote } from "../../sites/supplier/lib/quote.js";
+import { PRICE_REFERENCE } from "../../sites/supplier/lib/pricing.js";
+import { createQuote, SUPPLIER } from "../../sites/supplier/lib/quote.js";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
@@ -92,10 +94,92 @@ describe("built sites", () => {
     const quoteFor = (quantity, deliveryType) => createQuote({ sku: "RICE-001", quantity, deliveryType }).quote;
     const good = desk.assessQuote("urgent-30", quoteFor(30, "urgent"));
     assert.equal(good.suitable, true);
-    assert.equal(good.total, 114000);
+    assert.equal(good.total, 1206000);
     assert.equal(desk.assessQuote("urgent-60", quoteFor(60, "urgent")).suitable, false);
     const slow = desk.assessQuote("urgent-30", { ...quoteFor(30, "urgent"), leadTimeDays: 30 });
     assert.deepEqual([slow.arrivesBeforeStockout, slow.suitable], [false, false]);
+  });
+
+  describe("the owner's decision, using the supplier's actual terms", () => {
+    const decide = (quantity, deliveryType, change = {}) => {
+      const request = desk.orderRequest({ quantity, deliveryType });
+      const { quote } = createQuote(request);
+      const terms = { ...quote, ...change };
+      terms.subtotal = terms.unitPrice * quantity;
+      terms.total = terms.subtotal + terms.deliveryFee;
+      return desk.decide(request, terms);
+    };
+    test("a quote that arrives in time and fits both limits works", () => {
+      const result = decide(30, "urgent");
+      assert.deepEqual([result.suitable, result.recommendedOptionId], [true, "urgent-30"]);
+      assert.deepEqual(result.checks.map(({ detail }) => detail), ["Day 1, against day 2", "₦294,000 left", "₦44,000 left"]);
+    });
+    test("the largest order that fits is worked out from the quoted price", () => {
+      const over = decide(45, "urgent");
+      assert.equal(over.suitable, false);
+      const [, largest] = /up to (\d+) bags/.exec(over.text);
+      assert.equal(decide(Number(largest), "urgent").suitable, true);
+      assert.equal(decide(Number(largest) + 1, "urgent").suitable, false);
+    });
+    test("a higher quoted price removes the earlier recommendation", () => {
+      const result = decide(30, "urgent", { unitPrice: 45000 });
+      assert.equal(result.suitable, false);
+      assert.equal(result.recommendedOptionId, null);
+      assert.equal(result.alternative, null);
+      assert.match(result.text, /more than your budget allows/);
+      assert.match(result.checks[2].detail, /₦118,000 over/);
+      assert.equal(result.options.find(({ id }) => id === "urgent-30").totalCost, 1368000);
+    });
+    test("a late delivery is refused even when it is affordable, and an order that works is named", () => {
+      const result = decide(30, "standard");
+      assert.deepEqual([result.suitable, result.alternative.id], [false, "urgent-30"]);
+      assert.match(result.text, /arrives on day 4, but stock runs out on day 2/);
+      assert.doesNotMatch(result.text, /up to/);
+    });
+    test("an order costing more than everything available says so", () => {
+      assert.match(decide(1, "urgent", { unitPrice: 2000000 }).text, /do not cover even one bag/);
+    });
+    test("a quote for another order is refused, and the sample data is never changed", () => {
+      const before = JSON.stringify(sample);
+      assert.equal(desk.decide(desk.orderRequest({ quantity: 31, deliveryType: "urgent" }), createQuote({ sku: "RICE-001", quantity: 30, deliveryType: "urgent" }).quote).ok, false);
+      decide(30, "urgent", { unitPrice: 45000, leadTimeDays: 9 });
+      assert.equal(JSON.stringify(sample), before);
+      assert.equal(desk.brief.recommendedOptionId, "urgent-30");
+    });
+    test("when stock is healthy, no quote is turned into a reason to buy", async () => {
+      const plenty = structuredClone(sample);
+      plenty.product.current_stock = 1000;
+      const { createDesk } = await load("buyer/desk.js");
+      const healthy = createDesk(plenty);
+      const request = healthy.orderRequest({ quantity: 30, deliveryType: "urgent" });
+      assert.match(healthy.decide(request, createQuote(request).quote).title, /do not need to order/);
+      assert.equal(healthy.overview().atRisk, false);
+    });
+  });
+
+  test("every department's status and records come from the data", () => {
+    const { departments, daysEmpty, unitsShort } = desk.overview();
+    assert.deepEqual(departments.map(({ name, level }) => [name, level]), [["Sales", "good"], ["Stock", "critical"], ["Buying", "warning"], ["Money", "warning"]]);
+    assert.deepEqual([daysEmpty, unitsShort], [2, 24]);
+    assert.deepEqual(departments[0].daily.map(({ units }) => units), sample.sales_history.map(({ units_sold }) => units_sold));
+    assert.equal(departments[3].status, "1 of 3 orders fits the limits");
+  });
+
+  test("the stock chart falls to zero, shows the gap, and jumps when a delivery arrives", async () => {
+    const { projectStock } = await load("buyer/charts.js");
+    assert.deepEqual(projectStock({ stock: 24, perDay: 12, horizon: 5 }), { points: [[0, 24], [2, 0], [5, 0]], gaps: [[2, 5]] });
+    assert.deepEqual(projectStock({ stock: 24, perDay: 12, horizon: 9, arrivalDay: 4, quantity: 60 }).points, [[0, 24], [2, 0], [4, 0], [4, 60], [9, 0]]);
+    assert.deepEqual(projectStock({ stock: 24, perDay: 12, horizon: 4, arrivalDay: 1, quantity: 30 }), { points: [[0, 24], [1, 12], [1, 42], [4, 6]], gaps: [] });
+  });
+
+  test("the supplier's page shows the same terms as its quotes, and says they are synthetic", async () => {
+    const page = await readFile(path.join(out, "supplier/index.html"), "utf8");
+    for (const { unitPrice, deliveryFee } of Object.values(SUPPLIER.pricing)) {
+      for (const amount of [unitPrice, deliveryFee]) assert.ok(page.includes(`₦${amount.toLocaleString("en-NG")}`));
+    }
+    assert.match(page, /These prices are synthetic/);
+    assert.ok(page.includes(PRICE_REFERENCE.url));
+    assert.ok(Math.abs(SUPPLIER.pricing.standard.unitPrice - PRICE_REFERENCE.amount) <= 50);
   });
 
   test("a missing, mismatched or altered quote is refused with a reason", () => {
@@ -104,6 +188,9 @@ describe("built sites", () => {
     assert.match(desk.assessQuote("urgent-60", quote).reason, /does not match/);
     assert.match(desk.assessQuote("urgent-30", { ...quote, total: 1 }).reason, /do not reconcile/);
     assert.match(desk.assessQuote("urgent-30", { ...quote, orderPlaced: true }).reason, /does not match/);
+    const inAYear = new Date(Date.now() + 365 * 86_400_000).toISOString();
+    assert.match(desk.assessQuote("urgent-30", { ...quote, validUntil: inAYear }).reason, /implausible expiry/);
+    assert.match(desk.assessQuote("urgent-30", { ...quote, quoteId: "<img src=x>" }).reason, /invalid reference/);
     assert.match(desk.assessQuote("other", quote).reason, /not one of the listed/);
   });
 
@@ -131,7 +218,7 @@ describe("asking a supplier's agent action directly", () => {
   const request = { sku: "RICE-001", quantity: 30, deliveryType: "urgent" };
   const manifest = { brand: "S", networks: [{ name: "harbour_wholesale" }], actions: { version: 1, bridge: "./bridge/action-bridge.html" } };
   /** Run one request against a pretend supplier. Returns what was sent and the outcome. */
-  async function attempt({ approved = true, published = manifest, effect = "read", catalog, answer, extra = {}, url = networkUrl } = {}) {
+  async function attempt({ approval, published = manifest, effect = "read", catalog, answer, extra = {}, url = networkUrl } = {}) {
     const sent = { fetches: [], bridges: [], executes: [], disposed: 0 };
     class Bridge {
       constructor(bridgeUrl) { sent.bridges.push(bridgeUrl); }
@@ -147,24 +234,25 @@ describe("asking a supplier's agent action directly", () => {
       sent.fetches.push({ address, options });
       return { ok: true, json: async () => published };
     };
-    const outcome = await requestQuoteFromAgentSite({ networkUrl: url, request: { ...request, ...extra }, approved, Bridge, fetchImpl })
+    const outcome = await requestQuoteFromAgentSite({ networkUrl: url, request: { ...request, ...extra }, approval: approval === undefined ? approveRequest({ networkUrl: url, request }) : approval, Bridge, fetchImpl })
       .then((quote) => ({ quote }), (error) => ({ error: error.message }));
     return { sent, ...outcome };
   }
 
   test("sends exactly three fields, even if given more", async () => {
-    const { sent, quote } = await attempt({ extra: { cash: 150000, budget: 125000 } });
+    const { sent, quote } = await attempt({ extra: { cash: 1500000, budget: 1250000 } });
     assert.deepEqual(sent.executes, [request]);
-    assert.equal(quote.total, 114000);
+    assert.equal(quote.total, 1206000);
     assert.equal(sent.fetches[0].address, "https://supplier.example/agent-manifest.json");
     assert.equal(sent.fetches[0].options.redirect, "error");
     assert.equal(sent.fetches[0].options.credentials, "omit");
     assert.equal(sent.disposed, 1);
   });
   test("contacts nobody without approval", async () => {
-    for (const approved of [false, "yes", undefined]) {
-      const { sent, error } = await attempt({ approved: approved ?? null });
-      assert.match(error, /explicit approval/);
+    const forMore = approveRequest({ networkUrl, request: { ...request, quantity: 60 } });
+    for (const approval of [false, true, "yes", null, forMore]) {
+      const { sent, error } = await attempt({ approval });
+      assert.match(error, /explicit approval|different request/);
       assert.deepEqual([sent.fetches, sent.bridges], [[], []]);
     }
   });

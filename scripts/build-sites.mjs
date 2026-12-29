@@ -10,6 +10,8 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
+import { PRICE_REFERENCE, PRICING } from "../sites/supplier/lib/pricing.js";
+
 const run = promisify(execFile);
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SITES = path.join(ROOT, "sites");
@@ -32,27 +34,32 @@ export async function buildSites({ out = path.join(ROOT, "dist"), origins } = {}
   await rm(out, { recursive: true, force: true });
 
   const buyer = path.join(out, "buyer");
-  await addFiles("buyer", buyer, ["index.html", "styles.css", "site.js", "site-actions.js", "page.js", "desk.js", "consent.js"], values);
-  for (const file of ["engine.js", "supplier-client.js", "supplier-agent.js"]) {
+  await addFiles("buyer", buyer, ["index.html", "styles.css", "site.js", "site-actions.js", "page.js", "desk.js", "charts.js", "consent.js"], values);
+  for (const file of ["engine.js", "supplier-client.js", "supplier-agent.js", "approval.js"]) {
     await copy(path.join(ROOT, "src", file), path.join(buyer, "lib", file));
   }
   await copy(path.join(ROOT, "data/sample-supermarket.json"), path.join(buyer, "data/sample-supermarket.json"));
-  await writeFile(path.join(buyer, "config.js"), [
-    "// Written by scripts/build-sites.mjs. Do not edit.",
-    'export const SUPPLIER_NAME = "Harbour Wholesale";',
-    `export const SUPPLIER_LINK = ${JSON.stringify(`${map.supplier}/`)};`,
-    `export const SUPPLIER_NETWORK = ${JSON.stringify(`${map.supplier}/harbour_wholesale`)};`,
-    "",
-  ].join("\n"));
+  await cp(path.join(SITES, "buyer/fonts"), path.join(buyer, "fonts"), { recursive: true });
+  const suppliers = [{ id: "harbour_wholesale", name: "Harbour Wholesale", link: `${map.supplier}/`, network: `${map.supplier}/harbour_wholesale` }];
+  await writeFile(path.join(buyer, "config.js"),
+    `// Written by scripts/build-sites.mjs. Do not edit.\nexport const SUPPLIERS = Object.freeze(${JSON.stringify(suppliers, null, 2)});\n`);
   await buildNetwork("buyer", buyer, values, {
     network: "business_operations", brand: "Business Operations Intelligence (demo)", frontMan: "operations_coordinator",
     peers: [map.supplier], actions: ["read_sales", "read_stock", "compare_orders", "check_limits", "check_quote"],
+    theme: { primary: "#1b4db1" },
   });
 
   const supplier = path.join(out, "supplier");
+  // The supplier's page shows the same terms that its quotes use.
+  values.reference_url = PRICE_REFERENCE.url;
+  for (const [type, terms] of Object.entries(PRICING)) {
+    values[`${type}_unitPrice`] = `₦${terms.unitPrice.toLocaleString("en-NG")}`;
+    values[`${type}_deliveryFee`] = `₦${terms.deliveryFee.toLocaleString("en-NG")}`;
+    values[`${type}_leadTimeDays`] = String(terms.leadTimeDays);
+  }
   await addFiles("supplier", supplier, [
     "index.html", "styles.css", "supplier.js", "assistant.js", "site-actions.js", "quote-action.js",
-    "bridge/bridge-actions.js", "lib/quote.js", "api/quote.js", "package.json",
+    "bridge/bridge-actions.js", "lib/quote.js", "lib/pricing.js", "api/quote.js", "package.json",
   ], values);
   await buildNetwork("supplier", supplier, values, {
     network: "harbour_wholesale", brand: "Harbour Wholesale (demo supplier)", frontMan: "quotation_agent",
@@ -82,7 +89,7 @@ async function render(from, to, values) {
 
 const writeJson = (file, value) => writeFile(file, `${JSON.stringify(value, null, 2)}\n`);
 
-async function buildNetwork(site, dir, values, { network, brand, frontMan, peers, actions }) {
+async function buildNetwork(site, dir, values, { network, brand, frontMan, peers, actions, theme }) {
   const hocon = path.join(dir, `${network}.hocon`);
   const manifest = path.join(dir, "agent-manifest.json");
   await render(path.join(SITES, site, "network.hocon"), hocon, values);
@@ -91,6 +98,7 @@ async function buildNetwork(site, dir, values, { network, brand, frontMan, peers
   const { description, sample_queries } = parseHocon(await readFile(hocon, "utf8")).metadata;
   await writeJson(manifest, {
     brand,
+    ...(theme ? { theme } : {}),
     networks: [{ name: network, front_man: frontMan, hocon: `./${network}.network.json`, description, sample_queries }],
     llm_router: { base_url: ROUTER, mock: false, byok_router: ROUTER },
     allowed_peers: peers,

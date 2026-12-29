@@ -24,6 +24,8 @@ The quote is synthetic, expires after ten minutes and explicitly states `orderPl
 
 In production, set `BUYER_ORIGIN` on the supplier deployment to the exact buyer-site origin (or a comma-separated list of exact origins). With no configured production origin, cross-origin browser requests are denied. Local development permits only the listed localhost origins.
 
+The supplier's own page is also allowed. The endpoint recognises it because the browser's `Origin` matches the `Host` that was asked, over HTTPS (or HTTP on this computer). Page code cannot change either header. No other origin is accepted.
+
 The API accepts POST only (plus OPTIONS preflight), validates a small allowlist of request keys, and refuses unknown fields. Do not widen CORS to `*` for this private quotation flow.
 
 ## Deployment layout

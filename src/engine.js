@@ -71,6 +71,13 @@ export function compareReplenishmentOptions(data) {
     option({id:'standard-60',label:'Wait for standard order: 60 bags',quantity:60,unitCost:p.standard_supplier_unit_cost,deliveryFee:s.standard_delivery_fee,leadTimeDays:s.standard_lead_time_days,data,dailySales})
   ];
 }
+/** Evaluate one order of any size, with the same rules as the listed options. */
+export function evaluateOrder(data,{quantity,deliveryType}) {
+  validateBusinessData(data);
+  if(!Number.isSafeInteger(quantity)||quantity<1) throw new RangeError('quantity must be a whole number of at least 1');
+  if(!['urgent','standard'].includes(deliveryType)) throw new TypeError('deliveryType must be urgent or standard');
+  return option({id:`${deliveryType}-${quantity}`,label:`${deliveryType==='urgent'?'Urgent':'Standard'} order: ${quantity} bags`,quantity,unitCost:data.product[`${deliveryType}_supplier_unit_cost`],deliveryFee:data.supplier[`${deliveryType}_delivery_fee`],leadTimeDays:data.supplier[`${deliveryType}_lead_time_days`],data,dailySales:demandPerDay(data)});
+}
 export function buildOperationalBrief(data) {
   const stock=investigateStockout(data),options=compareReplenishmentOptions(data);
   const atRisk=stock.stockoutRisk==='high';

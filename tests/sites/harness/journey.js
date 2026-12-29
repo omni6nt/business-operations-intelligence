@@ -21,20 +21,40 @@ export async function openSite(chrome, url, { key = null } = {}) {
   return page;
 }
 
-/** Press an option's quote button. No AI is involved. */
-export async function pressAsk(page, optionId) {
-  await page.run((id) => document.querySelector(`#options li[data-option="${id}"] button`).click(), optionId);
+/** Open the sample business, as the owner does. */
+export async function openSample(page) {
+  await page.run(() => document.querySelector("#start").click());
+  await page.until(() => !document.querySelector("#workspace").hidden, "the sample business");
+}
+
+/** Set out an order in the form and press Review. Returns the text of the approval dialog. */
+export async function reviewOrder(page, { quantity, deliveryType }) {
+  await page.run((order) => {
+    const form = document.querySelector("#order-form");
+    form.elements.quantity.value = order.quantity;
+    form.elements.deliveryType.value = order.deliveryType;
+    form.dispatchEvent(new Event("input", { bubbles: true }));
+    document.querySelector("#review").click();
+  }, { quantity, deliveryType });
   return page.until(() => document.querySelector("#supplier-consent")?.innerText, "the approval dialog");
 }
 
 export const answerDialog = (page, value) =>
   page.run((choice) => document.querySelector(`#supplier-consent button[value="${choice}"]`).click(), value);
 
-/** What the page shows about the supplier, once it is no longer waiting. */
-export const shownQuote = (page) => page.until(() => {
-  const box = document.querySelector("#quote");
-  return box.dataset.state && !box.textContent.startsWith("Asking ") ? { state: box.dataset.state, text: box.textContent } : null;
-}, "the quote");
+/** What the page tells the owner, once it is no longer waiting for the supplier. */
+export const shownDecision = (page) => page.until(() => {
+  const box = document.querySelector("#decision");
+  return ["none", "waiting"].includes(box.dataset.state) ? null : { state: box.dataset.state, text: box.innerText };
+}, "the answer");
+
+/** Each option card: its cost, basis and whether it is recommended. */
+export const shownOptions = (page) => page.run(() => Object.fromEntries([...document.querySelectorAll(".option")].map((card) => [card.dataset.option, {
+  cost: card.querySelector(".cost").textContent,
+  basis: card.querySelector(".cost + .small").textContent,
+  recommended: card.dataset.recommended === "true",
+  passed: [...card.querySelectorAll(".check")].map((check) => check.dataset.passed === "true"),
+}])));
 
 /** Send the assistant one message and answer its consent cards. */
 export async function askAssistant(page, message, { answer = "allow", onCard = () => {} } = {}) {

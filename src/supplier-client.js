@@ -35,6 +35,9 @@ export function checkSupplierQuote(q,{sku,quantity,deliveryType}) {
   if(q.subtotal!==q.unitPrice*quantity||q.total!==q.subtotal+q.deliveryFee) throw new Error("Supplier quote totals do not reconcile.");
   if(typeof q.quoteId!=="string"||typeof q.validUntil!=="string"||Number.isNaN(Date.parse(q.validUntil))) throw new Error("Supplier quote is missing its identity or expiry.");
   if(Date.parse(q.validUntil)<=Date.now()) throw new Error("Supplier quote has expired. Request a fresh quotation.");
+  // Nobody holds a price for longer than this in the demonstration, so treat it as a fault.
+  if(Date.parse(q.validUntil)>Date.now()+24*60*60*1000) throw new Error("Supplier quote has an implausible expiry.");
+  if(!/^[A-Za-z0-9-]{1,40}$/.test(q.quoteId)) throw new Error("Supplier quote has an invalid reference.");
   return q;
 }
 

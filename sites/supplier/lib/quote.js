@@ -1,12 +1,11 @@
+import { PRICING } from "./pricing.js";
+
 export const SUPPLIER = Object.freeze({
   name: "Harbour Wholesale (fictional)",
   sku: "RICE-001",
   productName: "25 kg bag of rice",
   currency: "NGN",
-  pricing: Object.freeze({
-    urgent: Object.freeze({ unitPrice: 3200, deliveryFee: 18000, leadTimeDays: 1 }),
-    standard: Object.freeze({ unitPrice: 2500, deliveryFee: 8000, leadTimeDays: 4 })
-  })
+  pricing: PRICING
 });
 
 export function createQuote({ sku, quantity, deliveryType }, { now = new Date(), id = "DEMO-QUOTE-001" } = {}) {

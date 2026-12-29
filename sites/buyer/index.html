@@ -3,38 +3,99 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="A demonstration of business operations intelligence for a fictional supermarket.">
+    <meta name="description" content="Finds operational problems across sales, stock, buying and money, and helps the owner decide. A demonstration with a fictional supermarket.">
     <title>Business Operations Intelligence (demo)</title>
     <link rel="stylesheet" href="./styles.css">
     <link rel="agent-manifest" href="./agent-manifest.json">
     <script type="module" src="./site.js"></script>
   </head>
   <body>
-    <main>
-      <h1>Business Operations Intelligence</h1>
-      <p class="notice">Demonstration only. Northstar Market and its supplier are fictional. Nothing here places an order or moves money.</p>
-      <section aria-labelledby="alert-title">
-        <h2 id="alert-title">Loading the sample business…</h2>
+    <header id="landing">
+      <div class="wrap">
+        <p class="product">Business Operations Intelligence</p>
+        <h1>See what is about to go wrong, and what it costs to fix.</h1>
+        <p class="lead">It checks your sales, stock, buying and money together, then helps you choose what to do. You approve everything that leaves this page.</p>
+        <button type="button" id="start">Try sample business</button>
+        <p class="aside">The sample is a fictional supermarket with a real kind of problem. You need no account and no AI key.</p>
+      </div>
+    </header>
+
+    <main id="workspace" class="wrap" hidden>
+      <header class="business">
+        <div>
+          <p class="product">Business Operations Intelligence</p>
+          <h1 id="business-name" tabindex="-1"></h1>
+          <p id="business-facts"></p>
+        </div>
+        <p id="health" class="status"></p>
+      </header>
+
+      <section aria-labelledby="alert-title" class="problem">
+        <h2 id="alert-title"></h2>
         <p id="alert-text"></p>
-        <ul id="findings"></ul>
+        <div id="runway" class="chart"></div>
       </section>
+
+      <section aria-labelledby="findings-heading">
+        <h2 id="findings-heading">What each department found</h2>
+        <div id="findings"></div>
+      </section>
+
       <section aria-labelledby="options-heading">
-        <h2 id="options-heading">Options</h2>
+        <h2 id="options-heading">Ways to fix it</h2>
         <p id="recommendation"></p>
-        <ul id="options"></ul>
-        <p id="quote" role="status">No supplier has been contacted.</p>
+        <div id="options"></div>
+        <p id="options-basis" class="small"></p>
       </section>
-      <section aria-labelledby="assistant-heading">
-        <h2 id="assistant-heading">Ask the operations team</h2>
-        <p>Optional. The page above works without an AI key. Your messages go to the AI provider you choose in the settings. Your cash and budget amounts are not sent to it.</p>
-        <p id="assistant-status" role="status">Starting the assistant…</p>
-        <div id="agent-app">
-          <div data-ns-slot="header"></div>
-          <div data-ns-slot="chat"></div>
-          <div data-ns-slot="agents"></div>
-          <div data-ns-slot="settings"></div>
+
+      <section aria-labelledby="order-heading" class="order">
+        <div>
+          <h2 id="order-heading" tabindex="-1">Your request to the supplier</h2>
+          <p>Set it out exactly. You see it once more before anything is sent.</p>
+          <form id="order-form">
+            <label for="supplier">Supplier</label>
+            <select id="supplier" name="supplier"></select>
+            <label for="product">Product</label>
+            <select id="product" name="product"></select>
+            <label for="quantity">Bags</label>
+            <input id="quantity" name="quantity" type="number" min="1" max="500" step="1" required>
+            <fieldset>
+              <legend>Delivery</legend>
+              <label><input type="radio" name="deliveryType" value="urgent"> Urgent</label>
+              <label><input type="radio" name="deliveryType" value="standard"> Standard</label>
+            </fieldset>
+            <button type="submit" id="review">Review request</button>
+          </form>
+        </div>
+        <div class="estimate">
+          <h3>On current estimates</h3>
+          <dl id="estimate"></dl>
+          <p class="small">Your supplier's quote replaces these figures.</p>
         </div>
       </section>
+
+      <section aria-labelledby="decision-title" id="decision" data-state="none">
+        <h2 id="decision-title" tabindex="-1">No supplier has been contacted yet</h2>
+        <p id="decision-text">Send a request to see the supplier's price and what it means for you.</p>
+        <div id="decision-detail"></div>
+      </section>
+      <p id="announce" class="visually-hidden" role="status"></p>
     </main>
+
+    <section class="wrap assistant" aria-labelledby="assistant-heading">
+      <h2 id="assistant-heading">Ask the operations team</h2>
+      <p>Optional. Everything else on this page works without it. The assistant needs an AI key, and your messages go to the AI provider you choose. It is told whether an order fits your limits, never the amounts.</p>
+      <p id="assistant-status" role="status">Starting the assistant…</p>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <div data-ns-slot="chat"></div>
+        <div data-ns-slot="agents"></div>
+        <div data-ns-slot="settings"></div>
+      </div>
+    </section>
+
+    <footer class="wrap">
+      <p>Demonstration only. The supermarket and its supplier are fictional and the figures are synthetic. This site cannot place an order or move money.</p>
+    </footer>
   </body>
 </html>

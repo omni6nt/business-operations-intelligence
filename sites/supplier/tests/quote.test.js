@@ -5,18 +5,18 @@ import { createQuote } from "../lib/quote.js";
 test("urgent quote calculates subtotal, delivery and total from supplier-owned prices",()=>{
   const result=createQuote({sku:"RICE-001",quantity:30,deliveryType:"urgent"},{now:new Date("2026-12-29T12:00:00Z"),id:"HW-TEST"});
   assert.equal(result.ok,true);
-  assert.equal(result.quote.subtotal,96000);
+  assert.equal(result.quote.subtotal,1188000);
   assert.equal(result.quote.deliveryFee,18000);
-  assert.equal(result.quote.total,114000);
+  assert.equal(result.quote.total,1206000);
   assert.equal(result.quote.leadTimeDays,1);
   assert.equal(result.quote.orderPlaced,false);
   assert.equal(result.quote.synthetic,true);
 });
 test("standard quote returns supplier's standard terms",()=>{
   const result=createQuote({sku:"RICE-001",quantity:60,deliveryType:"standard"});
-  assert.equal(result.quote.subtotal,150000);
+  assert.equal(result.quote.subtotal,2376000);
   assert.equal(result.quote.deliveryFee,8000);
-  assert.equal(result.quote.total,158000);
+  assert.equal(result.quote.total,2384000);
   assert.equal(result.quote.leadTimeDays,4);
 });
 test("unknown products are refused",()=>assert.equal(createQuote({sku:"UNKNOWN",quantity:2,deliveryType:"urgent"}).status,404));
