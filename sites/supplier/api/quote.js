@@ -15,6 +15,7 @@ function allowedOrigins() {
 }
 
 export default async function handler(req, res) {
+  res.setHeader("Cache-Control", "no-store");
   const origin = req.headers.origin;
   const allowed = allowedOrigins();
   if (origin && allowed.has(origin)) {
