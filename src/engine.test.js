@@ -14,3 +14,30 @@ test('brief combines four department findings and recommends feasible urgent opt
 test('negative stock is rejected',()=>{const b=structuredClone(data);b.product.current_stock=-1;assert.throws(()=>investigateStockout(b),/current_stock/);});
 test('zero daily sales is rejected rather than dividing by zero',()=>{const b=structuredClone(data);b.product.average_daily_sales=0;assert.throws(()=>investigateStockout(b),/greater than zero/);});
 test('no option is recommended when all options exceed available cash',()=>{const b=structuredClone(data);b.finance.available_cash_for_replenishment=1000;assert.equal(buildOperationalBrief(b).recommendedOptionId,null);});
+test('a day with no sales counts as zero instead of stopping the investigation',()=>{const b=structuredClone(data);b.sales_history[0].units_sold=0;assert.equal(calculateAverageDailySales(b.sales_history),74/7);assert.equal(buildOperationalBrief(b).recommendedOptionId,'urgent-30');});
+test('a history with no sales at all is refused with a clear reason',()=>{const b=structuredClone(data);b.sales_history.forEach(r=>{r.units_sold=0;});assert.throws(()=>buildOperationalBrief(b),/no sales/);});
+test('options use the recorded sales, not a stale stated average',()=>{
+  const b=structuredClone(data);b.sales_history.forEach(r=>{r.units_sold=30;}); // 24 bags last 0.8 days; the stated average still says 12 a day
+  const brief=buildOperationalBrief(b),urgent=brief.options.find(v=>v.id==='urgent-30');
+  assert.equal(investigateStockout(b).daysUntilStockout,0.8);
+  assert.equal(urgent.arrivesBeforeStockout,false);assert.equal(urgent.stockAtArrival,0);assert.equal(urgent.daysOfCoverAfterArrival,1);
+  assert.equal(brief.recommendedOptionId,null);
+});
+test('the stated average cannot change the options when sales records exist',()=>{
+  const b=structuredClone(data);b.product.average_daily_sales=999;
+  assert.deepEqual(compareReplenishmentOptions(b),compareReplenishmentOptions(data));
+});
+test('option notes describe the numbers they sit beside',()=>{
+  const note=(d,id)=>compareReplenishmentOptions(d).find(v=>v.id===id).riskNote;
+  assert.match(note(data,'urgent-60'),/exceeds the available cash and the approved budget/);
+  assert.match(note(data,'urgent-30'),/arrives before.*fits/i);
+  assert.match(note(data,'standard-60'),/does not arrive before/i);
+  const rich=structuredClone(data);rich.finance={available_cash_for_replenishment:9e6,approved_procurement_budget:9e6};
+  assert.doesNotMatch(note(rich,'urgent-60'),/exceeds/);
+  const cashOnly=structuredClone(data);cashOnly.finance.available_cash_for_replenishment=1000;
+  assert.match(note(cashOnly,'urgent-30'),/exceeds the available cash\./);
+});
+test('no order is recommended when stock outlasts standard delivery',()=>{
+  const b=structuredClone(data);b.product.current_stock=1000;const brief=buildOperationalBrief(b);
+  assert.equal(brief.alert.severity,'watch');assert.equal(brief.recommendedOptionId,null);assert.match(brief.recommendationNote,/no order is needed yet/i);
+});

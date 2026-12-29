@@ -29,43 +29,56 @@ export function validateBusinessData(data) {
 export function calculateAverageDailySales(salesHistory,fallback) {
   if(!Array.isArray(salesHistory)) throw new TypeError('salesHistory must be an array');
   if(salesHistory.length===0) return positive(fallback,'fallback');
-  return salesHistory.reduce((sum,row,i)=>sum+positive(row.units_sold,`salesHistory[${i}].units_sold`),0)/salesHistory.length;
+  return salesHistory.reduce((sum,row,i)=>sum+finiteNonNegative(row.units_sold,`salesHistory[${i}].units_sold`),0)/salesHistory.length;
+}
+// The one demand figure for the whole brief. Every finding and option must use it, so they cannot contradict each other.
+function demandPerDay(data) {
+  const demand=calculateAverageDailySales(data.sales_history,data.product.average_daily_sales);
+  if(demand===0) throw new RangeError('sales_history shows no sales, so a stockout date cannot be estimated');
+  return demand;
 }
 const round=(value,places=2)=>Math.round((value+Number.EPSILON)*10**places)/10**places;
 export function investigateStockout(data) {
   validateBusinessData(data);
-  const dailySales=calculateAverageDailySales(data.sales_history,data.product.average_daily_sales);
+  const dailySales=demandPerDay(data);
   const daysUntilStockout=data.product.current_stock/dailySales;
   const standardLead=data.supplier.standard_lead_time_days;
   return {productId:data.product.id,productName:data.product.name,currentStock:data.product.current_stock,averageDailySales:dailySales,daysUntilStockout,standardLeadTimeDays:standardLead,shortfallDaysAtStandardLead:Math.max(0,standardLead-daysUntilStockout),stockoutRisk:daysUntilStockout<=standardLead?'high':'low',finding:`Current stock is expected to last ${round(daysUntilStockout,1)} days, while standard delivery takes ${round(standardLead,1)} days.`};
 }
-function option({id,label,quantity,unitCost,deliveryFee,leadTimeDays,data,riskNote}) {
+function describeOption({arrivesBeforeStockout,affordableByCash,withinBudget}) {
+  const timing=arrivesBeforeStockout?'Arrives before the projected stockout':'Does not arrive before the projected stockout';
+  const limits=[!affordableByCash&&'the available cash',!withinBudget&&'the approved budget'].filter(Boolean);
+  if(!limits.length) return `${timing} ${arrivesBeforeStockout?'and':'but'} fits the available cash and approved budget.`;
+  return `${timing} ${arrivesBeforeStockout?'but':'and'} exceeds ${limits.join(' and ')}.`;
+}
+function option({id,label,quantity,unitCost,deliveryFee,leadTimeDays,data,dailySales}) {
   const productCost=quantity*unitCost,totalCost=productCost+deliveryFee;
-  const stockAtArrival=Math.max(0,data.product.current_stock-data.product.average_daily_sales*leadTimeDays);
+  const stockAtArrival=Math.max(0,data.product.current_stock-dailySales*leadTimeDays);
   const stockAfterArrival=stockAtArrival+quantity;
-  const daysOfCoverAfterArrival=stockAfterArrival/data.product.average_daily_sales;
+  const daysOfCoverAfterArrival=stockAfterArrival/dailySales;
   const projectedStockoutDay=leadTimeDays+daysOfCoverAfterArrival;
   const affordableByCash=totalCost<=data.finance.available_cash_for_replenishment;
   const withinBudget=totalCost<=data.finance.approved_procurement_budget;
-  const arrivesBeforeStockout=leadTimeDays<data.product.current_stock/data.product.average_daily_sales;
-  return {id,label,quantity,unitCost,deliveryFee,productCost,totalCost,leadTimeDays,stockAtArrival:round(stockAtArrival),daysOfCoverAfterArrival:round(daysOfCoverAfterArrival),projectedStockoutDay:round(projectedStockoutDay),arrivesBeforeStockout,affordableByCash,withinBudget,feasible:affordableByCash&&withinBudget&&arrivesBeforeStockout,risk:!arrivesBeforeStockout?'high':daysOfCoverAfterArrival>=2?'lower':'medium',riskNote};
+  const arrivesBeforeStockout=leadTimeDays<data.product.current_stock/dailySales;
+  return {id,label,quantity,unitCost,deliveryFee,productCost,totalCost,leadTimeDays,stockAtArrival:round(stockAtArrival),daysOfCoverAfterArrival:round(daysOfCoverAfterArrival),projectedStockoutDay:round(projectedStockoutDay),arrivesBeforeStockout,affordableByCash,withinBudget,feasible:affordableByCash&&withinBudget&&arrivesBeforeStockout,risk:!arrivesBeforeStockout?'high':daysOfCoverAfterArrival>=2?'lower':'medium',riskNote:describeOption({arrivesBeforeStockout,affordableByCash,withinBudget})};
 }
 export function compareReplenishmentOptions(data) {
   validateBusinessData(data);
-  const p=data.product,s=data.supplier;
+  const p=data.product,s=data.supplier,dailySales=demandPerDay(data);
   return [
-    option({id:'urgent-60',label:'Urgent order: 60 bags',quantity:60,unitCost:p.urgent_supplier_unit_cost,deliveryFee:s.urgent_delivery_fee,leadTimeDays:s.urgent_lead_time_days,data,riskNote:'Fast arrival and a large buffer, but the total exceeds the sample cash and approved procurement budget.'}),
-    option({id:'urgent-30',label:'Smaller urgent order: 30 bags',quantity:30,unitCost:p.urgent_supplier_unit_cost,deliveryFee:s.urgent_delivery_fee,leadTimeDays:s.urgent_lead_time_days,data,riskNote:'Arrives before projected stockout and provides a buffer while demand continues.'}),
-    option({id:'standard-60',label:'Wait for standard order: 60 bags',quantity:60,unitCost:p.standard_supplier_unit_cost,deliveryFee:s.standard_delivery_fee,leadTimeDays:s.standard_lead_time_days,data,riskNote:'Lower unit price, but the stated delivery time is later than the projected stockout.'})
+    option({id:'urgent-60',label:'Urgent order: 60 bags',quantity:60,unitCost:p.urgent_supplier_unit_cost,deliveryFee:s.urgent_delivery_fee,leadTimeDays:s.urgent_lead_time_days,data,dailySales}),
+    option({id:'urgent-30',label:'Smaller urgent order: 30 bags',quantity:30,unitCost:p.urgent_supplier_unit_cost,deliveryFee:s.urgent_delivery_fee,leadTimeDays:s.urgent_lead_time_days,data,dailySales}),
+    option({id:'standard-60',label:'Wait for standard order: 60 bags',quantity:60,unitCost:p.standard_supplier_unit_cost,deliveryFee:s.standard_delivery_fee,leadTimeDays:s.standard_lead_time_days,data,dailySales})
   ];
 }
 export function buildOperationalBrief(data) {
   const stock=investigateStockout(data),options=compareReplenishmentOptions(data);
-  const recommended=options.find(item=>item.id==='urgent-30'&&item.feasible)??options.find(item=>item.feasible)??null;
-  return {business:data.business,alert:{severity:stock.stockoutRisk==='high'?'critical':'watch',title:`${stock.productName} may run out in ${round(stock.daysUntilStockout,1)} days`,explanation:stock.finding},departmentFindings:[
+  const atRisk=stock.stockoutRisk==='high';
+  const recommended=!atRisk?null:options.find(item=>item.id==='urgent-30'&&item.feasible)??options.find(item=>item.feasible)??null;
+  return {business:data.business,alert:{severity:atRisk?'critical':'watch',title:`${stock.productName} may run out in ${round(stock.daysUntilStockout,1)} days`,explanation:stock.finding},departmentFindings:[
     {department:'Sales',finding:`Recent sales average ${round(stock.averageDailySales,1)} bags per day.`,evidence:data.sales_history},
     {department:'Stock',finding:`${stock.currentStock} bags remain, giving approximately ${round(stock.daysUntilStockout,1)} days of cover.`,evidence:{currentStock:stock.currentStock,averageDailySales:stock.averageDailySales}},
     {department:'Buying',finding:`Standard delivery takes ${data.supplier.standard_lead_time_days} days; urgent delivery takes ${data.supplier.urgent_lead_time_days} day.`,evidence:data.supplier},
     {department:'Money',finding:`Available replenishment cash is ₦${data.finance.available_cash_for_replenishment.toLocaleString('en-NG')}; approved procurement budget is ₦${data.finance.approved_procurement_budget.toLocaleString('en-NG')}.`,evidence:data.finance}
-  ],options,recommendedOptionId:recommended?.id??null,recommendationNote:recommended?'This option arrives before the projected stockout and fits both the available cash and approved procurement budget.':'No listed option currently meets the timing, cash and budget constraints. Owner review is required.'};
+  ],options,recommendedOptionId:recommended?.id??null,recommendationNote:!atRisk?'Current stock outlasts standard delivery, so no order is needed yet.':recommended?'This option arrives before the projected stockout and fits both the available cash and approved procurement budget.':'No listed option currently meets the timing, cash and budget constraints. Owner review is required.'};
 }
