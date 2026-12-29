@@ -1,0 +1,9 @@
+{
+  "name": "business-operations-intelligence",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Deterministic operational intelligence prototype for a configurable multi-agent business operations platform.",
+  "scripts": { "test": "node --test", "demo": "node src/demo.js" },
+  "engines": { "node": ">=20" }
+}
