@@ -23,7 +23,7 @@ export function validateBusinessData(data) {
   finiteNonNegative(f.available_cash_for_replenishment,'finance.available_cash_for_replenishment');
   finiteNonNegative(f.approved_procurement_budget,'finance.approved_procurement_budget');
   if(!Array.isArray(data.sales_history)) throw new TypeError('sales_history must be an array');
-  for(const [i,row] of data.sales_history.entries()) positive(row.units_sold,`sales_history[${i}].units_sold`);
+  for(const [i,row] of data.sales_history.entries()) finiteNonNegative(row.units_sold,`sales_history[${i}].units_sold`);
   return true;
 }
 export function calculateAverageDailySales(salesHistory,fallback) {
