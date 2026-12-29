@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {requestSupplierQuote} from "./supplier-client.js";
+import {requestSupplierQuote,assessQuoteAgainstFinance} from "./supplier-client.js";
 const origin="https://supplier.example";
-const validQuote={quoteId:"HW-123",supplier:"Harbour Wholesale (fictional)",sku:"RICE-001",productName:"25 kg bag of rice",quantity:30,deliveryType:"urgent",currency:"NGN",unitPrice:3200,subtotal:96000,deliveryFee:18000,total:114000,leadTimeDays:1,validUntil:"2026-12-29T12:10:00.000Z",synthetic:true,orderPlaced:false};
+const validQuote={quoteId:"HW-123",supplier:"Harbour Wholesale (fictional)",sku:"RICE-001",productName:"25 kg bag of rice",quantity:30,deliveryType:"urgent",currency:"NGN",unitPrice:3200,subtotal:96000,deliveryFee:18000,total:114000,leadTimeDays:1,validUntil:new Date(Date.now()+5*60*1000).toISOString(),synthetic:true,orderPlaced:false};
 test("buyer sends only SKU, quantity and delivery type; never cash or budget",async()=>{
   let sent;
   const quote=await requestSupplierQuote({supplierOrigin:origin,sku:"RICE-001",quantity:30,deliveryType:"urgent",approved:true,fetchImpl:async(url,options)=>{sent={url,body:JSON.parse(options.body)};return{ok:true,json:async()=>({ok:true,quote:validQuote})};}});
@@ -32,4 +32,17 @@ test("buyer rejects a supplier response with mismatched quantity",async()=>{
 test("buyer rejects arithmetic tampering in supplier quote",async()=>{
   const tampered={...validQuote,total:1};
   await assert.rejects(()=>requestSupplierQuote({supplierOrigin:origin,sku:"RICE-001",quantity:30,deliveryType:"urgent",approved:true,fetchImpl:async()=>({ok:true,json:async()=>({ok:true,quote:tampered})})}),/do not reconcile/);
+});
+
+test("expired supplier quotes are rejected",async()=>{
+  const expired={...validQuote,validUntil:"2000-01-01T00:00:00.000Z"};
+  await assert.rejects(()=>requestSupplierQuote({supplierOrigin:origin,sku:"RICE-001",quantity:30,deliveryType:"urgent",approved:true,fetchImpl:async()=>({ok:true,json:async()=>({ok:true,quote:expired})})}),/expired/);
+});
+test("buyer evaluates supplier price against private finance limits locally",()=>{
+  const result=assessQuoteAgainstFinance(validQuote,{available_cash_for_replenishment:150000,approved_procurement_budget:125000});
+  assert.deepEqual(result,{total:114000,affordableByCash:true,withinBudget:true,eligible:true});
+  const tooExpensive=assessQuoteAgainstFinance({...validQuote,total:210000,unitPrice:6400,subtotal:192000},{available_cash_for_replenishment:150000,approved_procurement_budget:125000});
+  assert.equal(tooExpensive.eligible,false);
+  assert.equal(tooExpensive.affordableByCash,false);
+  assert.equal(tooExpensive.withinBudget,false);
 });
