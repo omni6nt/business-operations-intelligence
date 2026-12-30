@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Checks a sample company's records against its own rules, and shows the evidence behind every finding.">
+    <meta name="description" content="Checks a sample company's records against its own rules, and follows each problem to a proven fix.">
     <title>Operations check (demo)</title>
     <link rel="stylesheet" href="./styles.css">
     <link rel="stylesheet" href="./operations.css">
@@ -30,9 +30,15 @@
         <div id="other-results"></div>
       </section>
 
+      <section aria-labelledby="closed-heading" id="closed" hidden>
+        <h2 id="closed-heading">Closed problems</h2>
+        <div id="closed-problems"></div>
+      </section>
+
       <section aria-labelledby="add-heading">
         <h2 id="add-heading">Add a record</h2>
-        <p>Every rule is checked again with the new record. Records stay on this page until you reload it. Do not enter real company data.</p>
+        <p>Every rule is checked again with the new record. Do not enter real company data.</p>
+        <p id="storage-notice">Your records and history are saved in this browser only. They are not shared with anyone, nobody's identity is checked, and anyone using this browser can change or erase them.</p>
         <form id="add-record">
           <label for="item">About</label>
           <select id="item" name="item"></select>
@@ -48,7 +54,7 @@
           <input id="at" name="at" type="datetime-local" required>
           <div class="actions">
             <button type="submit" class="primary">Add record</button>
-            <button type="button" id="reset">Remove my records</button>
+            <button type="button" id="reset">Erase all my saved data</button>
           </div>
         </form>
         <p id="message" role="status"></p>

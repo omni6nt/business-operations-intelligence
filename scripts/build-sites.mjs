@@ -41,10 +41,10 @@ export async function buildSites({ out = path.join(ROOT, "dist"), origins } = {}
   const escape = (text) => text.replace(/[&<>"]/g, (character) => `&#${character.charCodeAt(0)};`);
   values.company_links = companies.map(({ id, industry }) => `<a href="./operations.html?company=${id}">Check the ${escape(industry.toLowerCase())}</a>`).join("");
   const buyer = path.join(out, "buyer");
-  await addFiles("buyer", buyer, ["index.html", "styles.css", "site.js", "site-actions.js", "page.js", "desk.js", "charts.js", "consent.js", "operations.html", "operations.css", "operations.js"], values);
+  await addFiles("buyer", buyer, ["index.html", "styles.css", "site.js", "site-actions.js", "page.js", "desk.js", "charts.js", "consent.js", "operations.html", "operations.css", "operations.js", "operations-parts.js", "operations-steps.js", "operations-store.js"], values);
   await cp(path.join(ROOT, "src/core"), path.join(buyer, "lib/core"), { recursive: true, filter: (file) => !file.endsWith(".test.js") });
   for (const { id } of companies) await copy(path.join(ROOT, `companies/${id}.json`), path.join(buyer, `companies/${id}.json`));
-  for (const file of ["engine.js", "supplier-client.js", "supplier-agent.js", "approval.js", "session.js"]) {
+  for (const file of ["engine.js", "supplier-client.js", "supplier-agent.js", "approval.js", "session.js", "workflow.js"]) {
     await copy(path.join(ROOT, "src", file), path.join(buyer, "lib", file));
   }
   await copy(path.join(ROOT, "data/sample-supermarket.json"), path.join(buyer, "data/sample-supermarket.json"));

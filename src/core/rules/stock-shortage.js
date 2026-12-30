@@ -1,7 +1,7 @@
 // Will stock run out before more can arrive? Works for anything counted, used and delivered.
 import { entriesAbout } from "../entries.js";
 import { DAY, HOUR, round } from "../values.js";
-import { notEnoughData } from "./shared.js";
+import { fits, notEnoughData, suggest } from "./shared.js";
 
 export const stockShortage = {
   itemKind: "stock",
@@ -67,6 +67,58 @@ export const stockShortage = {
       facts: { ...facts, daysCover: round(daysCover) },
       urgencyDays: daysCover,
       evidence,
+    };
+  },
+  /** How the result was worked out, and what the records cannot say. */
+  explain({ facts }) {
+    return {
+      workings: [
+        ["In stock now", facts.onHand, "item"], ["Average use a day", facts.perDay, "item"], ["Days recorded in that average", facts.daysRecorded, "number"],
+        ["Stock lasts", facts.daysCover, "days"], ["Slowest delivery takes", facts.slowestDeliveryDays, "days"], ["Company's minimum cover", facts.minimumDaysCover, "days"],
+      ],
+      unknown: "The records do not say whether use will continue at this rate.",
+    };
+  },
+
+  /** The company's own order options, and a supplier quote where it has a supplier page. */
+  responses({ rule, item, company, result }) {
+    const { onHand, perDay, slowestDeliveryDays } = result.facts;
+    const orders = item.orderOptions.map(({ quantity, delivery }) => {
+      const terms = item.deliveries.find(({ id }) => id === delivery);
+      const cost = round(quantity * terms.unitCost + terms.fee);
+      const inTime = terms.days < onHand / perDay;
+      const cover = (Math.max(0, onHand - perDay * terms.days) + quantity) / perDay;
+      const lasts = cover > slowestDeliveryDays && cover >= rule.minimumDaysCover;
+      const spare = cover - Math.max(slowestDeliveryDays, rule.minimumDaysCover);
+      return {
+        id: `order-${quantity}-${delivery}`, kind: "order", label: `Order ${quantity} ${item.unit}, ${terms.name.toLowerCase()} delivery`,
+        cost, days: terms.days, quantity, ...fits(company, cost), shouldWork: inTime && lasts,
+        effect: `${inTime ? "Arrives before stock runs out" : "Arrives after stock runs out"}, and then lasts ${round(cover, 1)} days.`,
+        risk: !inTime ? ["high", "Stock runs out first."] : !lasts ? ["high", "The rule would still fail."]
+          : spare < 1 ? ["medium", "Less than a day to spare."] : ["low", "More than a day to spare."],
+      };
+    });
+    const quote = item.supplierPage ? [{
+      id: "supplier-quote", kind: "quote", label: "Ask the supplier for a quote", cost: 0, days: 0, ...fits(company, 0), shouldWork: false,
+      effect: "A request for a price only. It is not an order or a payment, and it adds no stock.", risk: ["high", "Stock keeps falling until something is ordered."],
+    }] : [];
+    return [...suggest(orders, (a, b) => a.cost - b.cost), ...quote.map((response) => ({ ...response, suggested: false }))];
+  },
+
+  /** What must be recorded after the action. `measured` says whether the outcome can be judged. */
+  proof({ item, response, after }) {
+    const deliveries = after.filter(({ type }) => type === "delivery");
+    const last = Math.max(0, ...deliveries.map(({ at }) => Date.parse(at)));
+    const counted = after.some(({ type, at }) => type === "count" && Date.parse(at) > last);
+    const received = deliveries.reduce((sum, { value }) => sum + value, 0);
+    return {
+      measured: counted,
+      required: [
+        response.kind === "order"
+          ? { text: `A delivery of no more than the approved ${response.quantity} ${item.unit}`, met: received > 0 && received <= response.quantity }
+          : { text: "An approved order and its delivery. A quote adds no stock", met: false },
+        { text: "A stock count made after the delivery", met: counted && received > 0 },
+      ],
     };
   },
 };

@@ -27,3 +27,21 @@ input[type="text"], input[type="datetime-local"] { width: 100%; min-height: 46px
 #message { min-height: 1.5em; margin-top: 18px; font-weight: 600; }
 #message[data-kind="failed"] { color: var(--red); }
 @media (max-width: 640px) { #add-record .actions { grid-column: 1; } }
+.step { margin-top: 18px; }
+.notice { font-weight: 600; }
+.notice:focus { outline: none; }
+.notice:empty { display: none; }
+.notice[data-kind="failed"] { color: var(--red); }
+.result .workings { max-width: 560px; }
+.result .actions { margin-top: 14px; }
+.responses :is(th, td) { vertical-align: top; }
+.result .responses { min-width: 860px; }
+.suggested { display: block; margin-top: 4px; color: var(--blue); font-size: 14px; }
+.step-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; max-width: 560px; margin-top: 18px; }
+.step-form label { display: grid; gap: 4px; font-weight: 600; }
+.step-form h4, .step-form details { margin: 0; }
+.step-form details > :is(label, button) { margin-top: 12px; }
+.approved, .proof { margin-top: 18px; }
+.proof ul { margin: 10px 0; padding-left: 20px; }
+.history ol { margin-top: 12px; padding-left: 22px; }
+.history li { margin-bottom: 14px; }

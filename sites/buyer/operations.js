@@ -1,76 +1,110 @@
-// The operations page. It draws what the detection engine reports for the chosen company.
-// Which company, items, rules and records exist all comes from the company's setup file.
+// The operations page. It draws what the detection engine reports for the chosen company, and
+// each problem's path to a proven fix. Everything specific comes from the company's setup file.
 import { COMPANIES } from "./config.js";
 import { ENTRY_TYPES } from "./lib/core/entries.js";
-import { Session } from "./lib/session.js";
+import { isOpen, STATUS } from "./lib/workflow.js";
+import { badge, h, local, money, RECORDS, recordsTable, SETTINGS, STATES, when } from "./operations-parts.js";
+import { drawHistory, drawSteps } from "./operations-steps.js";
+import { changedElsewhere, erase, isOurs, load, save } from "./operations-store.js";
 
 const $ = (selector) => document.querySelector(selector);
-/** Build an element. Children are added as text or nodes, never as HTML. */
-function h(tag, attributes = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
-  node.append(...children);
-  return node;
-}
-
-// Words for each kind of record, rule and state. None of them is about one company.
-const RECORDS = {
-  count: ["Stock count", "Counted"], use: ["Used or sold", "Quantity"], delivery: ["Delivery received", "Quantity"],
-  expense: ["Expense", "Amount"], credit: ["Refund or credit", "Amount"], limit_change: ["Limit increase", "Amount"], transfer: ["Transfer in", "Amount"],
-  reading: ["Reading", "Reading"], inspection: ["Inspection", ""],
-};
-const SOURCES = { sample: "Sample", typed: "Added by you", replay: "Simulation" };
-const SETTINGS = {
-  minimumDaysCover: "Minimum days of cover", averageOverDays: "Days in the average", minimumDaysRecorded: "Days of use needed",
-  staleAfterHours: "Records too old after (hours)", staleAfterDays: "Records too old after (days)",
-  failAbovePercent: "Fails above (% of the limit)", limit: "Limit", readingsInARow: "Readings needed in a row", risingBy: "Rise that counts",
-};
-const STATES = { fails: ["critical", "Needs attention"], watching: ["warning", "Watching"], not_enough_data: ["unknown", "Not enough data"], passes: ["good", "Within its rule"] };
-const ICONS = { critical: "✕", warning: "!", unknown: "?", good: "✓" };
-const badge = (level, text) => h("span", { class: "status", "data-level": level }, h("span", { class: "icon", "aria-hidden": "true" }, ICONS[level]), text);
-
+const samples = new Map();
 const sessions = new Map();
 let current = null;
 let opening = 0;
+/** What to say beside a problem after a step: { rule, text, kind }. */
+let notice = null;
 
 async function open(id) {
   const turn = (opening += 1);
   const listed = COMPANIES.find((company) => company.id === id) ?? COMPANIES[0];
-  if (!sessions.has(listed.id)) {
+  if (!samples.has(listed.id)) {
     const response = await fetch(new URL(listed.file, import.meta.url));
     if (!response.ok) throw new Error(`${listed.name} could not be loaded.`);
-    sessions.set(listed.id, new Session(await response.json()));
+    samples.set(listed.id, await response.json());
   }
   // The visitor may have chosen another company while this one was loading.
   if (turn !== opening) return;
-  current = { id: listed.id, session: sessions.get(listed.id) };
+  const loaded = sessions.has(listed.id) ? { session: sessions.get(listed.id), problem: null } : load(listed.id, samples.get(listed.id));
+  sessions.set(listed.id, loaded.session);
+  current = { id: listed.id, session: loaded.session };
+  notice = null;
   $(`#companies input[value="${listed.id}"]`).checked = true;
   // A link to the page keeps the company.
   history.replaceState(null, "", `?company=${listed.id}`);
   fillForm();
   draw();
+  if (loaded.problem) say(loaded.problem, "failed");
+}
+
+/** Read what another tab saved, so that both show the same steps. */
+function reload() {
+  sessions.clear();
+  if (!current) return;
+  current.session = load(current.id, samples.get(current.id)).session;
+  sessions.set(current.id, current.session);
+  notice = null;
+  suggestTime();
+  draw();
+}
+const ELSEWHERE = "This company was changed in another tab, so nothing was done. The page now shows the latest steps. Try again.";
+const UNSAVED = "This browser is not saving, so it will be lost when you reload.";
+
+function act(step) {
+  const { id, session } = current;
+  let done;
+  if (changedElsewhere(id)) {
+    reload();
+    done = { ok: false, problems: [ELSEWHERE] };
+  } else done = session.act(step);
+  if (!done.ok) notice = { rule: step.rule, text: done.problems.join(" "), kind: "failed" };
+  else {
+    const { status } = current.session.problems.findLast(({ rule }) => rule === step.rule);
+    notice = { rule: step.rule, text: `Step saved. ${STATUS[status]}.${save(id, session) ? "" : ` ${UNSAVED}`}`, kind: "" };
+  }
+  // A refusal keeps what was typed.
+  if (done.ok || done.problems[0] === ELSEWHERE) { draw(); suggestTime(); }
+  tell();
+}
+/** Show the notice beside its problem, and move the reader there. */
+function tell() {
+  if (!notice) return;
+  const box = [...document.querySelectorAll("[data-rule]")].find((node) => node.dataset.rule === notice.rule);
+  const place = box?.querySelector(".notice");
+  if (!place) return;
+  place.textContent = notice.text;
+  place.dataset.kind = notice.kind;
+  place.focus({ preventScroll: true });
+  place.scrollIntoView({ block: "nearest" });
 }
 
 function draw() {
   const { session } = current;
-  const { company } = session;
+  const { company, problems } = session;
   const { results, findings } = session.detect();
+  const openOnes = problems.filter(isOpen);
+  // A problem stays listed until it is closed, even if its rule no longer says that it fails.
+  const listed = [...findings, ...results.filter(({ rule, state }) => state !== "fails" && openOnes.some((problem) => problem.rule === rule))];
   $("#company-name").textContent = company.name;
-  $("#company-facts").textContent = `${company.industry}. ${results.length} rules checked as of ${when(new Date(session.now + offset()).toISOString())}. ${session.typed.length ? `${session.typed.length} added by you.` : ""}`;
-  $("#summary").textContent = findings.length === 0 ? "No problems found" : findings.length === 1 ? "1 problem found" : `${findings.length} problems found`;
-  $("#findings").replaceChildren(...findings.map((result) => drawResult(company, result, true)));
-  const others = results.filter(({ state }) => state !== "fails");
+  $("#company-facts").textContent = `${company.industry}. ${results.length} rules checked as of ${when(local(session.now, session.zone))}. ${session.typed.length ? `${session.typed.length} added by you.` : ""}`;
+  $("#summary").textContent = listed.length === 0 ? "No problems found" : listed.length === 1 ? "1 problem found" : `${listed.length} problems found`;
+  $("#findings").replaceChildren(...listed.map((result) => drawResult(company, result, { problem: openOnes.find(({ rule }) => rule === result.rule) })));
+  const others = results.filter((result) => !listed.includes(result));
   $("#others").hidden = others.length === 0;
-  $("#other-results").replaceChildren(...others.map((result) => drawResult(company, result, false)));
+  $("#other-results").replaceChildren(...others.map((result) => drawResult(company, result, null)));
+  const closed = problems.filter((problem) => !isOpen(problem)).reverse();
+  $("#closed").hidden = closed.length === 0;
+  $("#closed-problems").replaceChildren(...closed.map((problem) => drawClosed(company, problem)));
 }
 
-function drawResult(company, result, isFinding) {
+/** @param open { problem } when it is listed as a problem, whether or not work on it has begun. */
+function drawResult(company, result, open) {
   const item = company.items.find(({ id }) => id === result.item);
   const department = company.departments.find(({ id }) => id === result.department);
   const [level, words] = STATES[result.state];
-  const box = h("article", { class: "result", "data-rule": result.rule, "data-state": result.state, ...(result.label ? { "data-label": result.label } : {}) });
+  const box = h("article", { class: "result", "data-rule": result.rule, "data-state": result.state, "data-status": open?.problem?.status ?? "", ...(result.label ? { "data-label": result.label } : {}) });
   box.append(
-    h("header", {}, h("h3", {}, item.name), isFinding
+    h("header", {}, h("h3", {}, item.name), result.state === "fails"
       ? badge(result.label === "confirmed" ? "critical" : "warning", result.label === "confirmed" ? "Confirmed" : "Suspected")
       : badge(level, words)),
     h("p", { class: "reason" }, result.reason));
@@ -80,26 +114,26 @@ function drawResult(company, result, isFinding) {
     box.append(h("p", { class: "amounts" }, `${money(company, spent)} spent of ${money(company, limit)}. ${over > 0 ? `${money(company, over)} over.` : `${money(company, -over)} left.`}`));
   }
   box.append(h("p", { class: "small" }, `Department: ${department.name}. Contact: ${department.contact}.`));
-  if (isFinding && item.supplierPage) {
+  if (open && !open.problem && item.supplierPage) {
     box.append(h("p", {}, h("a", { href: item.supplierPage }, "Try the supplier quote demo"), ". It uses its own earlier sample figures, not the records on this page."));
   }
-  const details = h("details", {}, h("summary", {}, `Evidence: ${result.evidence.length} ${result.evidence.length === 1 ? "record" : "records"}`));
-  if (result.evidence.length) details.append(evidenceTable(company, result.evidence));
+  const details = h("details", { class: "evidence" }, h("summary", {}, `Evidence: ${result.evidence.length} ${result.evidence.length === 1 ? "record" : "records"}`));
+  if (result.evidence.length) details.append(recordsTable(company, result.evidence));
   details.append(h("h4", {}, "Rule settings"), h("dl", {}, ...Object.entries(result.settings).flatMap(([name, value]) => [h("dt", {}, SETTINGS[name] ?? name), h("dd", {}, String(value))])));
   box.append(details);
+  if (open) {
+    box.append(h("p", { class: "notice", role: "status", tabindex: "-1" }),
+      ...drawSteps({ session: current.session, company, item, result, problem: open.problem, act }));
+  } else box.append(h("p", { class: "notice", role: "status", tabindex: "-1" }));
   return box;
 }
 
-function evidenceTable(company, evidence) {
-  const newest = [...evidence].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
-  return h("div", { class: "scroll" }, h("table", {},
-    h("thead", {}, h("tr", {}, ...["When", "Record", "Value", "Note", "Source"].map((name) => h("th", { scope: "col" }, name)))),
-    h("tbody", {}, ...newest.map((entry) => {
-      const item = company.items.find(({ id }) => id === entry.item);
-      const from = company.items.find(({ id }) => id === entry.fromItem);
-      return h("tr", { "data-entry": entry.id }, h("td", {}, when(entry.at)), h("td", {}, RECORDS[entry.type][0]), h("td", {}, entry.value === undefined ? "" : amount(company, item, entry.value)),
-        h("td", {}, [entry.note, from && `From ${from.name}`].filter(Boolean).join(". ")), h("td", {}, SOURCES[entry.source]));
-    }))));
+function drawClosed(company, problem) {
+  const rule = company.rules.find(({ id }) => id === problem.rule);
+  const item = company.items.find(({ id }) => id === rule.item);
+  return h("article", { class: "result", "data-closed": problem.rule, "data-status": problem.status },
+    h("header", {}, h("h3", {}, item.name), badge(problem.status === "resolved" ? "good" : "unknown", STATUS[problem.status])),
+    h("p", {}, problem.history.at(-1).text), drawHistory(current.session, company, problem));
 }
 
 // Adding a record
@@ -134,11 +168,15 @@ const chosenItem = () => current.session.company.items.find(({ id }) => id === $
 
 /** Suggest a minute after the latest record, so that two records rarely share a moment. */
 function suggestTime() {
-  $("#at").value = new Date(current.session.now + offset() + 60_000).toISOString().slice(0, 16);
+  $("#at").value = local(current.session.now + 60_000, current.session.zone);
 }
 
 function submit(event) {
   event.preventDefault();
+  if (changedElsewhere(current.id)) {
+    reload();
+    return say(ELSEWHERE, "failed");
+  }
   const { session } = current;
   const spec = ENTRY_TYPES[chosenItem().kind][$("#type").value];
   const before = stateOfRules();
@@ -148,6 +186,8 @@ function submit(event) {
     note: spec.note ? $("#note").value.trim() : undefined, fromItem: spec.fromItem ? $("#fromItem").value : undefined,
   });
   if (!added.ok) return say(added.problems.join(" "), "failed");
+  const saved = save(current.id, session);
+  notice = null;
   draw();
   $("#value").value = "";
   $("#note").value = "";
@@ -155,27 +195,13 @@ function submit(event) {
   const { items } = session.company;
   const changes = session.detect().results.filter(({ rule, state }) => before.get(rule) !== state)
     .map(({ item, state }) => `${items.find(({ id }) => id === item).name} is now "${STATES[state][1]}".`);
-  return say(`Record added and every rule checked again. ${changes.join(" ") || "No result changed."}`, "added");
+  return say(`Record added and every rule checked again. ${changes.join(" ") || "No result changed."}${saved ? "" : ` ${UNSAVED}`}`, saved ? "added" : "failed");
 }
 const stateOfRules = () => new Map(current.session.detect().results.map(({ rule, state }) => [rule, state]));
 
 function say(text, kind = "") {
   $("#message").textContent = text;
   $("#message").dataset.kind = kind;
-}
-
-// Numbers and dates, in the company's own currency and time zone
-
-const money = ({ currency }, value) => new Intl.NumberFormat("en-NG", { style: "currency", currency, currencyDisplay: "narrowSymbol", maximumFractionDigits: 2, minimumFractionDigits: 0 }).format(value);
-const amount = (company, item, value) => (item.kind === "budget" ? money(company, value) : `${value} ${item.unit}`);
-function offset() {
-  const [, sign, hours, minutes] = /([+-])(\d\d):(\d\d)/.exec(current.session.zone) ?? [null, "+", "0", "0"];
-  return (sign === "-" ? -1 : 1) * (Number(hours) * 60 + Number(minutes)) * 60_000;
-}
-/** Records are written in the sample's own time zone, so their digits are shown as they are. */
-function when(at) {
-  const day = new Date(`${at.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-  return `${day}, ${at.slice(11, 16)}`;
 }
 
 $("#companies").append(...COMPANIES.map(({ id, industry }) => h("label", {}, h("input", { type: "radio", name: "company", value: id }), industry)));
@@ -185,9 +211,13 @@ $("#item").addEventListener("change", fillTypes);
 $("#type").addEventListener("change", fillFields);
 $("#add-record").addEventListener("submit", submit);
 $("#reset").addEventListener("click", () => {
-  current.session.reset();
+  const erased = erase(COMPANIES.map(({ id }) => id));
+  for (const session of sessions.values()) session.reset();
+  notice = null;
   draw();
   suggestTime();
-  say("Your records were removed. The page shows the sample again.", "added");
+  if (erased) say("Your records and history were erased for every sample company.", "added");
+  else say("This browser did not let the page erase its saved data. Clear this site's data in the browser's settings.", "failed");
 });
+addEventListener("storage", ({ key }) => { if (isOurs(key)) reload(); });
 await open(new URLSearchParams(location.search).get("company")).catch(fail);

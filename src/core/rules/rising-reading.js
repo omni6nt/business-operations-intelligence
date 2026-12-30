@@ -3,7 +3,7 @@
 // here is only ever a suspicion.
 import { entriesAbout } from "../entries.js";
 import { HOUR, round } from "../values.js";
-import { notEnoughData } from "./shared.js";
+import { fits, notEnoughData, suggest } from "./shared.js";
 
 export const risingReading = {
   itemKind: "equipment",
@@ -50,5 +50,36 @@ export const risingReading = {
         : atLimit > 0 ? ["watching", `Some recent readings for ${item.name} are at or above ${rule.limit} ${item.unit}: ${listed}.`]
           : ["passes", `The last ${values.length} readings for ${item.name} are below ${rule.limit} ${item.unit}: ${listed}.`];
     return { state, reason, facts: { values, limit: rule.limit, rise }, urgencyDays: atLimit > 0 ? 0 : 1, evidence: recent.map(({ id }) => id) };
+  },
+  explain({ facts }, { rule, item }) {
+    return {
+      workings: [["Latest readings", facts.values.map((value) => `${value} ${item.unit}`).join(", "), "text"], ["Company's limit", facts.limit, "item"], ["Change over those readings", facts.rise, "item"], ["Rise that counts", rule.risingBy, "item"]],
+      unknown: "The readings do not show the cause. Somebody has to inspect it.",
+    };
+  },
+
+  responses({ rule, item, company }) {
+    const checks = item.checks.map(({ id, label, cost, hours, inspects }) => ({
+      id, kind: "check", label, cost, days: hours / 24, inspects, ...fits(company, cost), shouldWork: inspects,
+      effect: inspects ? "Can find the cause." : "Does not find the cause, so it cannot close the problem on its own.",
+      // The rule's own limit on how long the item may go without a reading.
+      risk: !inspects ? ["high", "The cause stays unknown."] : hours > rule.staleAfterHours ? ["medium", "It could get worse while waiting."] : ["low", "It is looked at soon."],
+    }));
+    return suggest(checks, (a, b) => a.days - b.days || a.cost - b.cost);
+  },
+
+  proof({ rule, item, after, entries }) {
+    const inspection = after.findLast(({ type }) => type === "inspection");
+    const readings = after.filter(({ type, at }) => type === "reading" && (!inspection || Date.parse(at) > Date.parse(inspection.at)));
+    const enough = new Set(readings.map(({ at }) => Date.parse(at))).size >= rule.readingsInARow;
+    return {
+      measured: enough,
+      required: [
+        { text: "A recorded inspection", met: Boolean(inspection) },
+        { text: `${rule.readingsInARow} new readings after the inspection`, met: enough && Boolean(inspection) },
+      ],
+      // Readings from before the action say nothing about whether it worked.
+      judge: entries.filter((entry) => entry.item !== item.id || entry.type !== "reading" || readings.includes(entry)),
+    };
   },
 };

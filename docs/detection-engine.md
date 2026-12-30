@@ -50,4 +50,4 @@ All records are synthetic. Two limits come from published guidance:
 - The run-out date assumes use continues at the recent average. It does not know about weekends or holidays.
 - A day with no recorded use is unknown, so it is left out of the average.
 - The engine checks what is recorded. It cannot tell that a record is false.
-- The setup files also hold order options and inspection choices. Nothing uses them yet.
+- The order options and inspection choices in the setup files are used to compare responses. See [problem-to-fix.md](problem-to-fix.md).
