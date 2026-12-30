@@ -1,0 +1,343 @@
+{
+  "startsAt": "2026-12-29T07:00:00+01:00",
+  "company": {
+    "name": "Northstar Market (fictional)",
+    "industry": "Supermarket",
+    "currency": "NGN",
+    "limits": {
+      "cash": 1800000,
+      "singleOrder": 1650000
+    },
+    "departments": [
+      {
+        "id": "sales",
+        "name": "Sales",
+        "contact": "Sales lead"
+      },
+      {
+        "id": "stock",
+        "name": "Stock",
+        "contact": "Stock lead"
+      },
+      {
+        "id": "buying",
+        "name": "Buying",
+        "contact": "Buying lead"
+      },
+      {
+        "id": "money",
+        "name": "Money",
+        "contact": "Accounts lead"
+      },
+      {
+        "id": "facilities",
+        "name": "Facilities",
+        "contact": "Facilities lead"
+      }
+    ],
+    "items": [
+      {
+        "id": "rice",
+        "kind": "stock",
+        "name": "25 kg bags of rice",
+        "unit": "bags",
+        "sku": "RICE-001",
+        "deliveries": [
+          {
+            "id": "urgent",
+            "name": "Urgent",
+            "days": 1,
+            "fee": 18000,
+            "unitCost": 39600
+          },
+          {
+            "id": "standard",
+            "name": "Standard",
+            "days": 4,
+            "fee": 8000,
+            "unitCost": 39600
+          }
+        ],
+        "orderOptions": [
+          {
+            "quantity": 30,
+            "delivery": "urgent"
+          },
+          {
+            "quantity": 40,
+            "delivery": "urgent"
+          },
+          {
+            "quantity": 60,
+            "delivery": "urgent"
+          },
+          {
+            "quantity": 60,
+            "delivery": "standard"
+          }
+        ]
+      },
+      {
+        "id": "facilities-budget",
+        "kind": "budget",
+        "name": "Facilities budget",
+        "unit": "NGN",
+        "approvedLimit": 400000,
+        "period": {
+          "from": "2026-12-01T00:00:00+01:00",
+          "to": "2027-01-01T00:00:00+01:00"
+        }
+      },
+      {
+        "id": "promotions-budget",
+        "kind": "budget",
+        "name": "Promotions budget",
+        "unit": "NGN",
+        "approvedLimit": 350000,
+        "period": {
+          "from": "2026-12-01T00:00:00+01:00",
+          "to": "2027-01-01T00:00:00+01:00"
+        }
+      },
+      {
+        "id": "cold-room",
+        "kind": "equipment",
+        "name": "Cold room",
+        "unit": "°C",
+        "checks": [
+          {
+            "id": "check-door",
+            "label": "Check the door and the power first",
+            "cost": 0,
+            "hours": 0.5,
+            "inspects": false
+          },
+          {
+            "id": "inspect-today",
+            "label": "Send a technician to inspect it today",
+            "cost": 45000,
+            "hours": 3,
+            "inspects": true
+          },
+          {
+            "id": "inspect-tomorrow",
+            "label": "Book an inspection for tomorrow",
+            "cost": 25000,
+            "hours": 24,
+            "inspects": true
+          }
+        ]
+      }
+    ],
+    "rules": [
+      {
+        "id": "rice-cover",
+        "type": "stock_shortage",
+        "item": "rice",
+        "department": "stock",
+        "enabled": true,
+        "minimumDaysCover": 3,
+        "averageOverDays": 7,
+        "minimumDaysRecorded": 3,
+        "staleAfterHours": 48
+      },
+      {
+        "id": "facilities-spending",
+        "type": "overspending",
+        "item": "facilities-budget",
+        "department": "facilities",
+        "enabled": true,
+        "failAbovePercent": 100,
+        "staleAfterDays": 14
+      },
+      {
+        "id": "promotions-spending",
+        "type": "overspending",
+        "item": "promotions-budget",
+        "department": "sales",
+        "enabled": true,
+        "failAbovePercent": 100,
+        "staleAfterDays": 14
+      },
+      {
+        "id": "cold-room-temperature",
+        "type": "rising_reading",
+        "item": "cold-room",
+        "department": "facilities",
+        "enabled": true,
+        "limit": 5,
+        "readingsInARow": 4,
+        "risingBy": 2,
+        "staleAfterHours": 12
+      }
+    ]
+  },
+  "entries": [
+    {
+      "id": "rice-use-22",
+      "item": "rice",
+      "type": "use",
+      "at": "2026-12-22T21:00:00+01:00",
+      "source": "sample",
+      "value": 10
+    },
+    {
+      "id": "rice-use-23",
+      "item": "rice",
+      "type": "use",
+      "at": "2026-12-23T21:00:00+01:00",
+      "source": "sample",
+      "value": 11
+    },
+    {
+      "id": "rice-use-24",
+      "item": "rice",
+      "type": "use",
+      "at": "2026-12-24T21:00:00+01:00",
+      "source": "sample",
+      "value": 12
+    },
+    {
+      "id": "rice-use-25",
+      "item": "rice",
+      "type": "use",
+      "at": "2026-12-25T21:00:00+01:00",
+      "source": "sample",
+      "value": 13
+    },
+    {
+      "id": "rice-use-26",
+      "item": "rice",
+      "type": "use",
+      "at": "2026-12-26T21:00:00+01:00",
+      "source": "sample",
+      "value": 12
+    },
+    {
+      "id": "rice-use-27",
+      "item": "rice",
+      "type": "use",
+      "at": "2026-12-27T21:00:00+01:00",
+      "source": "sample",
+      "value": 14
+    },
+    {
+      "id": "rice-use-28",
+      "item": "rice",
+      "type": "use",
+      "at": "2026-12-28T21:00:00+01:00",
+      "source": "sample",
+      "value": 12
+    },
+    {
+      "id": "rice-count-29",
+      "item": "rice",
+      "type": "count",
+      "at": "2026-12-29T06:00:00+01:00",
+      "source": "sample",
+      "value": 24
+    },
+    {
+      "id": "facilities-1",
+      "item": "facilities-budget",
+      "type": "expense",
+      "at": "2026-12-03T14:00:00+01:00",
+      "source": "sample",
+      "value": 120000,
+      "note": "Generator service"
+    },
+    {
+      "id": "facilities-2",
+      "item": "facilities-budget",
+      "type": "expense",
+      "at": "2026-12-09T14:00:00+01:00",
+      "source": "sample",
+      "value": 95000,
+      "note": "Plumbing repair"
+    },
+    {
+      "id": "facilities-3",
+      "item": "facilities-budget",
+      "type": "expense",
+      "at": "2026-12-15T14:00:00+01:00",
+      "source": "sample",
+      "value": 148000,
+      "note": "Shop floor lighting"
+    },
+    {
+      "id": "facilities-4",
+      "item": "facilities-budget",
+      "type": "expense",
+      "at": "2026-12-23T14:00:00+01:00",
+      "source": "sample",
+      "value": 100000,
+      "note": "Emergency electrical call-out"
+    },
+    {
+      "id": "promotions-1",
+      "item": "promotions-budget",
+      "type": "expense",
+      "at": "2026-12-05T11:00:00+01:00",
+      "source": "sample",
+      "value": 70000,
+      "note": "Printed price cards"
+    },
+    {
+      "id": "promotions-2",
+      "item": "promotions-budget",
+      "type": "expense",
+      "at": "2026-12-18T11:00:00+01:00",
+      "source": "sample",
+      "value": 50000,
+      "note": "Radio notice"
+    },
+    {
+      "id": "cold-room-28-20",
+      "item": "cold-room",
+      "type": "reading",
+      "at": "2026-12-28T20:00:00+01:00",
+      "source": "sample",
+      "value": 3.4
+    },
+    {
+      "id": "cold-room-28-22",
+      "item": "cold-room",
+      "type": "reading",
+      "at": "2026-12-28T22:00:00+01:00",
+      "source": "sample",
+      "value": 3.6
+    },
+    {
+      "id": "cold-room-29-00",
+      "item": "cold-room",
+      "type": "reading",
+      "at": "2026-12-29T00:00:00+01:00",
+      "source": "sample",
+      "value": 4.1
+    },
+    {
+      "id": "cold-room-29-02",
+      "item": "cold-room",
+      "type": "reading",
+      "at": "2026-12-29T02:00:00+01:00",
+      "source": "sample",
+      "value": 4.9
+    },
+    {
+      "id": "cold-room-29-04",
+      "item": "cold-room",
+      "type": "reading",
+      "at": "2026-12-29T04:00:00+01:00",
+      "source": "sample",
+      "value": 5.6
+    },
+    {
+      "id": "cold-room-29-06",
+      "item": "cold-room",
+      "type": "reading",
+      "at": "2026-12-29T06:00:00+01:00",
+      "source": "sample",
+      "value": 6.3
+    }
+  ]
+}

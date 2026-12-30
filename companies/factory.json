@@ -1,0 +1,270 @@
+{
+  "startsAt": "2026-12-29T07:00:00+01:00",
+  "company": {
+    "name": "Kestrel Packaging (fictional)",
+    "industry": "Small factory",
+    "currency": "NGN",
+    "limits": {
+      "cash": 3000000,
+      "singleOrder": 2000000
+    },
+    "departments": [
+      {
+        "id": "production",
+        "name": "Production",
+        "contact": "Shift supervisor"
+      },
+      {
+        "id": "stores",
+        "name": "Stores",
+        "contact": "Stores keeper"
+      },
+      {
+        "id": "maintenance",
+        "name": "Maintenance",
+        "contact": "Maintenance engineer"
+      },
+      {
+        "id": "money",
+        "name": "Money",
+        "contact": "Finance officer"
+      }
+    ],
+    "items": [
+      {
+        "id": "packaging-film",
+        "kind": "stock",
+        "name": "Packaging film rolls",
+        "unit": "rolls",
+        "deliveries": [
+          {
+            "id": "express",
+            "name": "Express",
+            "days": 2,
+            "fee": 40000,
+            "unitCost": 60000
+          },
+          {
+            "id": "road",
+            "name": "Road",
+            "days": 5,
+            "fee": 15000,
+            "unitCost": 56000
+          }
+        ],
+        "orderOptions": [
+          {
+            "quantity": 20,
+            "delivery": "express"
+          },
+          {
+            "quantity": 25,
+            "delivery": "express"
+          },
+          {
+            "quantity": 40,
+            "delivery": "road"
+          }
+        ]
+      },
+      {
+        "id": "maintenance-budget",
+        "kind": "budget",
+        "name": "Maintenance budget",
+        "unit": "NGN",
+        "approvedLimit": 900000,
+        "period": {
+          "from": "2026-12-01T00:00:00+01:00",
+          "to": "2027-01-01T00:00:00+01:00"
+        }
+      },
+      {
+        "id": "line-motor",
+        "kind": "equipment",
+        "name": "Line 1 motor bearing",
+        "unit": "°C",
+        "checks": [
+          {
+            "id": "reduce-load",
+            "label": "Run the line slower and keep watching",
+            "cost": 0,
+            "hours": 0.5,
+            "inspects": false
+          },
+          {
+            "id": "inspect-now",
+            "label": "Stop the line and inspect the bearing",
+            "cost": 60000,
+            "hours": 2,
+            "inspects": true
+          },
+          {
+            "id": "inspect-weekend",
+            "label": "Inspect it at the weekend shutdown",
+            "cost": 20000,
+            "hours": 96,
+            "inspects": true
+          }
+        ]
+      }
+    ],
+    "rules": [
+      {
+        "id": "film-cover",
+        "type": "stock_shortage",
+        "item": "packaging-film",
+        "department": "stores",
+        "enabled": true,
+        "minimumDaysCover": 5,
+        "averageOverDays": 10,
+        "minimumDaysRecorded": 4,
+        "staleAfterHours": 36
+      },
+      {
+        "id": "maintenance-spending",
+        "type": "overspending",
+        "item": "maintenance-budget",
+        "department": "maintenance",
+        "enabled": true,
+        "failAbovePercent": 100,
+        "staleAfterDays": 14
+      },
+      {
+        "id": "motor-temperature",
+        "type": "rising_reading",
+        "item": "line-motor",
+        "department": "maintenance",
+        "enabled": true,
+        "limit": 90,
+        "readingsInARow": 3,
+        "risingBy": 5,
+        "staleAfterHours": 8
+      }
+    ]
+  },
+  "entries": [
+    {
+      "id": "film-use-22",
+      "item": "packaging-film",
+      "type": "use",
+      "at": "2026-12-22T18:00:00+01:00",
+      "source": "sample",
+      "value": 5
+    },
+    {
+      "id": "film-use-23",
+      "item": "packaging-film",
+      "type": "use",
+      "at": "2026-12-23T18:00:00+01:00",
+      "source": "sample",
+      "value": 6
+    },
+    {
+      "id": "film-use-24",
+      "item": "packaging-film",
+      "type": "use",
+      "at": "2026-12-24T18:00:00+01:00",
+      "source": "sample",
+      "value": 5
+    },
+    {
+      "id": "film-use-26",
+      "item": "packaging-film",
+      "type": "use",
+      "at": "2026-12-26T18:00:00+01:00",
+      "source": "sample",
+      "value": 4
+    },
+    {
+      "id": "film-use-27",
+      "item": "packaging-film",
+      "type": "use",
+      "at": "2026-12-27T18:00:00+01:00",
+      "source": "sample",
+      "value": 5
+    },
+    {
+      "id": "film-use-28",
+      "item": "packaging-film",
+      "type": "use",
+      "at": "2026-12-28T18:00:00+01:00",
+      "source": "sample",
+      "value": 5
+    },
+    {
+      "id": "film-count-29",
+      "item": "packaging-film",
+      "type": "count",
+      "at": "2026-12-29T06:00:00+01:00",
+      "source": "sample",
+      "value": 18
+    },
+    {
+      "id": "maintenance-1",
+      "item": "maintenance-budget",
+      "type": "expense",
+      "at": "2026-12-04T15:00:00+01:00",
+      "source": "sample",
+      "value": 240000,
+      "note": "Conveyor belt"
+    },
+    {
+      "id": "maintenance-2",
+      "item": "maintenance-budget",
+      "type": "expense",
+      "at": "2026-12-12T15:00:00+01:00",
+      "source": "sample",
+      "value": 185000,
+      "note": "Compressor service"
+    },
+    {
+      "id": "maintenance-3",
+      "item": "maintenance-budget",
+      "type": "expense",
+      "at": "2026-12-20T15:00:00+01:00",
+      "source": "sample",
+      "value": 185000,
+      "note": "Spare bearings"
+    },
+    {
+      "id": "motor-28-19",
+      "item": "line-motor",
+      "type": "reading",
+      "at": "2026-12-28T19:00:00+01:00",
+      "source": "sample",
+      "value": 82
+    },
+    {
+      "id": "motor-28-22",
+      "item": "line-motor",
+      "type": "reading",
+      "at": "2026-12-28T22:00:00+01:00",
+      "source": "sample",
+      "value": 84
+    },
+    {
+      "id": "motor-29-01",
+      "item": "line-motor",
+      "type": "reading",
+      "at": "2026-12-29T01:00:00+01:00",
+      "source": "sample",
+      "value": 88
+    },
+    {
+      "id": "motor-29-04",
+      "item": "line-motor",
+      "type": "reading",
+      "at": "2026-12-29T04:00:00+01:00",
+      "source": "sample",
+      "value": 91
+    },
+    {
+      "id": "motor-29-06",
+      "item": "line-motor",
+      "type": "reading",
+      "at": "2026-12-29T06:00:00+01:00",
+      "source": "sample",
+      "value": 94
+    }
+  ]
+}

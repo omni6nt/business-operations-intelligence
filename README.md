@@ -55,6 +55,8 @@ npm run dev      # both websites, at http://localhost:8201 and http://127.0.0.1:
 
 - `data/sample-supermarket.json` — synthetic sales, stock, supplier and finance records.
 - `src/engine.js` — deterministic stockout detection and purchasing scenarios.
+- `src/core` — detection engine that follows a company's own rules. See [docs/detection-engine.md](docs/detection-engine.md). The page does not use it yet.
+- `companies` — two sample companies, as setup and records only.
 - `src/supplier-client.js` — owner-approved cross-origin quote client and local finance assessment.
 - `src/approval.js` — an owner's approval of one exact request, used once.
 - `src/supplier-agent.js` — owner-approved quote through the supplier's published agent action.
