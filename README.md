@@ -39,6 +39,12 @@ The quote is synthetic, expires after ten minutes and states `orderPlaced: false
 
 Both sites are also built as open agentic websites, using the unmodified official runtime. The owner can get a quote from the supplier's published agent action with one approval and no AI key, or ask the optional assistant. Both pass the official checks on local copies. They are not deployed yet. See [docs/agentic-web.md](docs/agentic-web.md).
 
+## The operations page
+
+`operations.html` runs the detection engine on either sample company. Visitors switch company, open the evidence behind each finding, and add records. Each new record runs every rule again. The page knows no company by name: adding one means adding a file to `companies` and its name to `companies/index.json`.
+
+The supplier journey above is the earlier demonstration. It still runs on `src/engine.js` and its own sample figures, and so does the optional assistant.
+
 ## Run locally
 
 Requires Node.js 20 or newer. No third-party packages or API keys are required.
@@ -55,8 +61,9 @@ npm run dev      # both websites, at http://localhost:8201 and http://127.0.0.1:
 
 - `data/sample-supermarket.json` — synthetic sales, stock, supplier and finance records.
 - `src/engine.js` — deterministic stockout detection and purchasing scenarios.
-- `src/core` — detection engine that follows a company's own rules. See [docs/detection-engine.md](docs/detection-engine.md). The page does not use it yet.
-- `companies` — two sample companies, as setup and records only.
+- `src/core` — detection engine that follows a company's own rules. See [docs/detection-engine.md](docs/detection-engine.md). 
+- `src/session.js` — one visitor's records and clock for one company.
+- `companies` — two sample companies, as setup and records only. `index.json` lists them.
 - `src/supplier-client.js` — owner-approved cross-origin quote client and local finance assessment.
 - `src/approval.js` — an owner's approval of one exact request, used once.
 - `src/supplier-agent.js` — owner-approved quote through the supplier's published agent action.

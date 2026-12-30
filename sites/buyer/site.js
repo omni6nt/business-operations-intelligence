@@ -8,6 +8,7 @@ import { askOwner, openWorkspace, readOrder, receiveQuote, showMessage } from ".
 let asking = false;
 
 document.querySelector("#start").addEventListener("click", () => openWorkspace());
+if (location.hash === "#sample") openWorkspace();
 
 document.querySelector("#order-form").addEventListener("submit", async (event) => {
   event.preventDefault();

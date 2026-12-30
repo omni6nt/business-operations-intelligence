@@ -4,7 +4,7 @@
 
 The engine names no company, product or machine. Everything specific is in `companies/supermarket.json` and `companies/factory.json`. A test fails if a name from either file appears in the engine's code.
 
-The current buyer page does not use this engine yet. It still runs on `src/engine.js`.
+`operations.html` on the buyer site uses this engine. The supplier quote demo and the assistant still run on `src/engine.js`.
 
 ## Results
 

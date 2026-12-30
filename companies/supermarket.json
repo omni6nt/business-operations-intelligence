@@ -42,6 +42,7 @@
         "name": "25 kg bags of rice",
         "unit": "bags",
         "sku": "RICE-001",
+        "supplierPage": "./index.html#sample",
         "deliveries": [
           {
             "id": "urgent",

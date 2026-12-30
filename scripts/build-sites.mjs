@@ -33,16 +33,25 @@ export async function buildSites({ out = path.join(ROOT, "dist"), origins } = {}
   const values = { origin_buyer: map.buyer, origin_supplier: map.supplier };
   await rm(out, { recursive: true, force: true });
 
+  // The sample companies are whatever companies/index.json lists.
+  const companies = await Promise.all(JSON.parse(await readFile(path.join(ROOT, "companies/index.json"), "utf8")).map(async (id) => {
+    const { name, industry } = JSON.parse(await readFile(path.join(ROOT, `companies/${id}.json`), "utf8")).company;
+    return { id, name, industry, file: `./companies/${id}.json` };
+  }));
+  const escape = (text) => text.replace(/[&<>"]/g, (character) => `&#${character.charCodeAt(0)};`);
+  values.company_links = companies.map(({ id, industry }) => `<a href="./operations.html?company=${id}">Check the ${escape(industry.toLowerCase())}</a>`).join("");
   const buyer = path.join(out, "buyer");
-  await addFiles("buyer", buyer, ["index.html", "styles.css", "site.js", "site-actions.js", "page.js", "desk.js", "charts.js", "consent.js"], values);
-  for (const file of ["engine.js", "supplier-client.js", "supplier-agent.js", "approval.js"]) {
+  await addFiles("buyer", buyer, ["index.html", "styles.css", "site.js", "site-actions.js", "page.js", "desk.js", "charts.js", "consent.js", "operations.html", "operations.css", "operations.js"], values);
+  await cp(path.join(ROOT, "src/core"), path.join(buyer, "lib/core"), { recursive: true, filter: (file) => !file.endsWith(".test.js") });
+  for (const { id } of companies) await copy(path.join(ROOT, `companies/${id}.json`), path.join(buyer, `companies/${id}.json`));
+  for (const file of ["engine.js", "supplier-client.js", "supplier-agent.js", "approval.js", "session.js"]) {
     await copy(path.join(ROOT, "src", file), path.join(buyer, "lib", file));
   }
   await copy(path.join(ROOT, "data/sample-supermarket.json"), path.join(buyer, "data/sample-supermarket.json"));
   await cp(path.join(SITES, "buyer/fonts"), path.join(buyer, "fonts"), { recursive: true });
   const suppliers = [{ id: "harbour_wholesale", name: "Harbour Wholesale", link: `${map.supplier}/`, network: `${map.supplier}/harbour_wholesale` }];
   await writeFile(path.join(buyer, "config.js"),
-    `// Written by scripts/build-sites.mjs. Do not edit.\nexport const SUPPLIERS = Object.freeze(${JSON.stringify(suppliers, null, 2)});\n`);
+    `// Written by scripts/build-sites.mjs. Do not edit.\nexport const SUPPLIERS = Object.freeze(${JSON.stringify(suppliers, null, 2)});\nexport const COMPANIES = Object.freeze(${JSON.stringify(companies, null, 2)});\n`);
   await buildNetwork("buyer", buyer, values, {
     network: "business_operations", brand: "Business Operations Intelligence (demo)", frontMan: "operations_coordinator",
     peers: [map.supplier], actions: ["read_sales", "read_stock", "compare_orders", "check_limits", "check_quote"],

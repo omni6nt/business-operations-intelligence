@@ -1,0 +1,29 @@
+/* Additions for the operations page. The base look is in styles.css. */
+main > section { padding: 40px 0; border-top: 1px solid var(--rule); }
+main > section > h2 { margin-bottom: 18px; }
+#companies { gap: 18px; }
+#companies legend { float: none; width: auto; margin-bottom: 4px; }
+.business .product a { text-decoration: none; }
+.result { padding: 22px 0; border-top: 1px solid var(--rule); }
+.result:first-child { border-top: 0; padding-top: 0; }
+.result header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.result h3 { font-size: 21px; }
+.result > p { margin-top: 8px; }
+.result .reason { font-size: 18px; }
+.result .amounts { font-weight: 700; }
+.result details { margin-top: 14px; }
+.result summary { width: fit-content; color: var(--blue); font-weight: 700; cursor: pointer; }
+.result h4 { margin: 18px 0 8px; }
+.result dl { max-width: 420px; font-size: 15px; }
+.result .scroll { overflow-x: auto; margin-top: 12px; }
+.result table { min-width: 560px; font-size: 15px; }
+.result :is(th, td) { padding-right: 16px; }
+.result :is(td, th):last-child { padding-right: 0; }
+.status[data-level="unknown"] .icon { background: var(--ink-soft); }
+#add-record { max-width: 560px; }
+#add-record .actions { grid-column: 2; margin-top: 6px; }
+input[type="text"], input[type="datetime-local"] { width: 100%; min-height: 46px; padding: 8px 12px; border: 1.5px solid #7c89a3; border-radius: 4px; background: var(--paper); }
+#add-record input[type="number"] { width: 200px; }
+#message { min-height: 1.5em; margin-top: 18px; font-weight: 600; }
+#message[data-kind="failed"] { color: var(--red); }
+@media (max-width: 640px) { #add-record .actions { grid-column: 1; } }

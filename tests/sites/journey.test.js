@@ -74,7 +74,7 @@ describe("the two sites in Chrome", { skip }, () => {
     test("the page opens on one action, and the sample shows the problem with its records", async () => {
       await visit();
       assert.equal(await page.run(() => document.querySelector("#workspace").hidden), true);
-      assert.equal(await page.run(() => document.querySelector("#start").textContent), "Try sample business");
+      assert.equal(await page.run(() => document.querySelector("#start").textContent), "Open the supplier quote demo");
       await openSample(page);
       const seen = await page.run(() => {
         for (const box of document.querySelectorAll(".department")) box.open = true;
