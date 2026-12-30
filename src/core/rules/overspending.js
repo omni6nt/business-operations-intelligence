@@ -21,17 +21,19 @@ export const overspending = {
     // A transfer is recorded on the budget that receives it, and reduces the one that gives.
     const given = entries.filter((entry) => entry.type === "transfer" && entry.fromItem === item.id && inPeriod(entry));
     const sum = (list, ...types) => list.reduce((total, { type, value }) => total + (types.includes(type) ? value : 0), 0);
-    const spending = own.filter(({ type }) => type === "expense" || type === "credit");
-    if (spending.length === 0) return notEnoughData(`No spending is recorded for ${item.name} in this period.`);
+    // Credits alone say nothing about what was spent.
+    const expenses = own.filter(({ type }) => type === "expense");
+    if (expenses.length === 0) return notEnoughData(`No expenses are recorded for ${item.name} in this period.`, own);
 
     const spent = round(sum(own, "expense") - sum(own, "credit"));
+    if (spent < 0) return notEnoughData(`More was credited to ${item.name} than was spent, so the records do not add up.`, own);
     const limit = round(item.approvedLimit + sum(own, "limit_change", "transfer") - sum(given, "transfer"));
     const threshold = round((limit * rule.failAbovePercent) / 100);
     const evidence = [...own, ...given].map(({ id }) => id);
     // Old records can prove overspending, because it has already happened. They cannot prove
     // that a budget is healthy, because newer expenses may be missing.
-    if (spent <= threshold && now - Date.parse(spending.at(-1).at) > rule.staleAfterDays * DAY) {
-      return notEnoughData(`The last recorded spending for ${item.name} is too old to say that it is within its limit.`, [...own, ...given]);
+    if (spent <= threshold && now - Date.parse(expenses.at(-1).at) > rule.staleAfterDays * DAY) {
+      return notEnoughData(`The last recorded expense for ${item.name} is too old to say that it is within its limit.`, [...own, ...given]);
     }
     return {
       state: spent > threshold ? "fails" : "passes",

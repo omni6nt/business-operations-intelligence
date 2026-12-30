@@ -15,6 +15,19 @@ export const stockShortage = {
   },
 
   evaluate({ rule, item, entries, now }) {
+    const counts = entriesAbout(entries, item.id, { until: now, types: ["count"] });
+    const latest = counts.filter(({ at }) => Date.parse(at) === Date.parse(counts.at(-1).at));
+    const best = latest.reduce((a, b) => (b.value > a.value ? b : a), latest[0]);
+    if (latest.every(({ value }) => value === best.value)) return this.evaluateFrom({ rule, item, entries, now });
+    // Two counts disagree. A shortage that even the highest count shows is still real.
+    // Anything better than that cannot be trusted.
+    const others = latest.filter((entry) => entry !== best);
+    const result = this.evaluateFrom({ rule, item, entries: entries.filter((entry) => !others.includes(entry)), now });
+    if (result.state !== "fails") return notEnoughData(`Stock counts for ${item.name} made at the same time disagree. Count the stock again.`, latest);
+    return { ...result, reason: `Stock counts made at the same time disagree. Using the highest: ${result.reason}`, evidence: [...result.evidence, ...others.map(({ id }) => id)] };
+  },
+
+  evaluateFrom({ rule, item, entries, now }) {
     const all = entriesAbout(entries, item.id, { until: now });
     const isStale = (entry) => now - Date.parse(entry.at) > rule.staleAfterHours * HOUR;
 
@@ -22,6 +35,10 @@ export const stockShortage = {
     if (countAt < 0) return notEnoughData(`No stock count is recorded for ${item.name}.`);
     const count = all[countAt];
     if (isStale(count)) return notEnoughData(`The last stock count for ${item.name} is too old.`, [count]);
+
+    // Nobody can tell whether the count already includes something recorded at its own moment.
+    const sameMoment = all.filter((entry) => entry.type !== "count" && Date.parse(entry.at) === Date.parse(count.at));
+    if (sameMoment.length) return notEnoughData(`Stock of ${item.name} was moved at the same time as it was counted, so the count is unclear. Count the stock again.`, [count, ...sameMoment]);
 
     // The last count, plus deliveries and minus use recorded after it.
     const later = all.slice(countAt + 1).filter(({ type }) => type !== "count");

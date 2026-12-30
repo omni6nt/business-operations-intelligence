@@ -21,9 +21,11 @@ Every result carries the settings used and the records behind it. A finding is a
 
 | Type | Fails when | Label | Not enough data when |
 |---|---|---|---|
-| `stock_shortage` | Stock lasts no longer than the slowest delivery, or less than the minimum cover | Confirmed. The run-out date is a projection | No count, too few days of use, old records, or more used than counted |
-| `overspending` | Spending is above the set percentage of the approved limit | Confirmed | No spending recorded, the period is not current, or the last record is too old to prove a budget healthy |
-| `rising_reading` | The last readings are all at or above the limit, or climb by the set amount | Suspected. The readings do not show the cause | Too few readings, an old last reading, or a gap between readings |
+| `stock_shortage` | Stock lasts no longer than the slowest delivery, or less than the minimum cover | Confirmed. The run-out date is a projection | No count, too few days of use, old records, more used than counted, or counts at one time that disagree |
+| `overspending` | Spending is above the set percentage of the approved limit | Confirmed | No expenses recorded (credits alone do not count), the period is not current, or the last record is too old to prove a budget healthy |
+| `rising_reading` | The last readings are all at or above the limit, or climb by the set amount | Suspected. The readings do not show the cause | Too few readings, an old last reading, a gap between readings, or readings at one time that disagree |
+
+If records disagree but every version of them breaks the rule, it is still a finding.
 
 Old records can still prove overspending, because it has already happened.
 

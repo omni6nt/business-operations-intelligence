@@ -17,14 +17,25 @@ export const risingReading = {
   },
 
   evaluate({ rule, item, entries, now }) {
-    const readings = entriesAbout(entries, item.id, { until: now, types: ["reading"] }).slice(-rule.readingsInARow);
+    const all = entriesAbout(entries, item.id, { until: now, types: ["reading"] });
+    // Readings at one moment are one reading, however many times it was recorded.
+    const moments = [...new Set(all.map(({ at }) => Date.parse(at)))].slice(-rule.readingsInARow);
+    const recent = all.filter(({ at }) => moments.includes(Date.parse(at)));
+    const readings = moments.map((moment) => recent.filter(({ at }) => Date.parse(at) === moment).reduce((a, b) => (b.value < a.value ? b : a)));
+    const disagree = recent.some((entry) => entry.value !== readings[moments.indexOf(Date.parse(entry.at))].value);
     if (readings.length < rule.readingsInARow) {
-      return notEnoughData(`${item.name} has ${readings.length} readings. The rule needs ${rule.readingsInARow}.`, readings);
+      return notEnoughData(`The rule for ${item.name} needs ${rule.readingsInARow} readings and has ${readings.length}.`, readings);
     }
     const gapTooLong = (from, until) => until - Date.parse(from.at) > rule.staleAfterHours * HOUR;
     if (gapTooLong(readings.at(-1), now)) return notEnoughData(`The last reading for ${item.name} is too old.`, readings);
     if (readings.some((reading, index) => index > 0 && gapTooLong(readings[index - 1], Date.parse(reading.at)))) {
       return notEnoughData(`There is a gap in the recent readings for ${item.name}.`, readings);
+    }
+
+    // Readings at one moment disagree. If even the lowest are all too high, the finding is
+    // still real. Anything better than that cannot be trusted.
+    if (disagree && readings.some(({ value }) => value < rule.limit)) {
+      return notEnoughData(`Readings for ${item.name} taken at the same time disagree. Take another reading.`, recent);
     }
 
     const values = readings.map(({ value }) => value);
@@ -38,6 +49,6 @@ export const risingReading = {
         // Some readings are too high, but not enough of them to raise a problem. Not healthy either.
         : atLimit > 0 ? ["watching", `Some recent readings for ${item.name} are at or above ${rule.limit} ${item.unit}: ${listed}.`]
           : ["passes", `The last ${values.length} readings for ${item.name} are below ${rule.limit} ${item.unit}: ${listed}.`];
-    return { state, reason, facts: { values, limit: rule.limit, rise }, urgencyDays: atLimit > 0 ? 0 : 1, evidence: readings.map(({ id }) => id) };
+    return { state, reason, facts: { values, limit: rule.limit, rise }, urgencyDays: atLimit > 0 ? 0 : 1, evidence: recent.map(({ id }) => id) };
   },
 };

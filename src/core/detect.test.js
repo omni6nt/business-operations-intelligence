@@ -159,14 +159,27 @@ describe("missing, old or contradictory records are never called healthy", () =>
     ["too few days of use", "rice-cover", (data) => { healthyRice(data); const keep = about(data, "rice", "use").slice(-2); drop(data, "rice", "use"); data.entries.push(...keep); }, /for 2 of the last 7 days/],
     ["old use", "rice-cover", (data) => { healthyRice(data); const keep = about(data, "rice", "use").slice(0, 4); drop(data, "rice", "use"); data.entries.push(...keep); }, /last recorded use .* too old/],
     ["more used than counted", "rice-cover", (data) => data.entries.push(record("x", "rice", "use", "2026-12-29T06:30:00+01:00", 30)), /do not add up/],
-    ["no spending recorded", "promotions-spending", (data) => drop(data, "promotions-budget"), /No spending/],
+    ["no spending recorded", "promotions-spending", (data) => drop(data, "promotions-budget"), /No expenses/],
     ["old spending", "promotions-spending", (data) => shift(about(data, "promotions-budget"), -96), /too old to say/],
     ["a budget period that has ended", "facilities-spending", (data) => { data.company.items[1].period = { from: "2026-11-01T00:00:00Z", to: "2026-12-01T00:00:00Z" }; }, /not current/],
-    ["no readings", "cold-room-temperature", (data) => drop(data, "cold-room"), /has 0 readings/],
-    ["too few readings", "cold-room-temperature", (data) => { calmRoom(data); const keep = about(data, "cold-room").slice(-3); drop(data, "cold-room"); data.entries.push(...keep); }, /has 3 readings/],
+    ["no readings", "cold-room-temperature", (data) => drop(data, "cold-room"), /needs 4 readings and has 0/],
+    ["too few readings", "cold-room-temperature", (data) => { calmRoom(data); const keep = about(data, "cold-room").slice(-3); drop(data, "cold-room"); data.entries.push(...keep); }, /needs 4 readings and has 3/],
     ["old readings", "cold-room-temperature", (data) => { calmRoom(data); shift(about(data, "cold-room"), -24); }, /last reading .* too old/],
     ["a gap in the readings", "cold-room-temperature", (data) => { calmRoom(data); shift(about(data, "cold-room").slice(0, -1), -24); }, /gap/],
   ];
+  const COUNTED = "2026-12-29T06:00:00+01:00";
+  const noPromotions = (data) => drop(data, "promotions-budget");
+  const credit = (value) => record("x", "promotions-budget", "credit", "2026-12-28T10:00:00+01:00", value, { note: "Refund" });
+  cases.push(
+    ["two different counts at one time", "rice-cover", (data) => data.entries.push(record("x", "rice", "count", COUNTED, 500)), /same time disagree/],
+    ["two different counts at one time, written in different time zones", "rice-cover", (data) => data.entries.unshift(record("x", "rice", "count", "2026-12-29T05:00:00Z", 500)), /same time disagree/],
+    ["a delivery at the moment of the count", "rice-cover", (data) => data.entries.push(record("x", "rice", "delivery", COUNTED, 500)), /count is unclear/],
+    ["two different readings at one time, one of them too high", "cold-room-temperature", (data) => { calmRoom(data); data.entries.push(record("x", "cold-room", "reading", COUNTED, 9)); }, /same time disagree/],
+    ["one reading recorded four times", "cold-room-temperature", (data) => { drop(data, "cold-room"); for (const id of "abcd") data.entries.push(record(id, "cold-room", "reading", COUNTED, 3)); }, /needs 4 readings and has 1/],
+    ["credits with no expenses", "promotions-spending", (data) => { noPromotions(data); data.entries.push(credit(5000)); }, /No expenses/],
+    ["a new credit beside old expenses", "promotions-spending", (data) => { shift(about(data, "promotions-budget"), -96); data.entries.push(credit(5000)); }, /too old to say/],
+    ["more credited than spent", "promotions-spending", (data) => data.entries.push(credit(500000)), /do not add up/],
+  );
   for (const [what, rule, change, reason] of cases) {
     test(what, () => {
       const result = resultOf(run(supermarket, change), rule);
@@ -175,6 +188,24 @@ describe("missing, old or contradictory records are never called healthy", () =>
       assert.equal(result.label, undefined);
     });
   }
+  test("records that disagree do not hide a problem that every one of them shows", () => {
+    const counts = resultOf(run(supermarket, (data) => data.entries.push(record("x", "rice", "count", COUNTED, 30))), "rice-cover");
+    assert.deepEqual([counts.state, counts.facts.onHand], ["fails", 30]);
+    assert.match(counts.reason, /disagree/);
+    assert.ok(counts.evidence.some(({ id }) => id === "rice-count-29") && counts.evidence.some(({ id }) => id === "x"));
+    const hot = resultOf(run(supermarket, (data) => {
+      for (const entry of about(data, "cold-room")) entry.value = 9;
+      data.entries.push(record("x", "cold-room", "reading", COUNTED, 7));
+    }), "cold-room-temperature");
+    assert.equal(hot.state, "fails");
+  });
+  test("an exact repeat, or an older disagreement, changes nothing", () => {
+    const repeat = run(supermarket, (data) => data.entries.push(record("x", "rice", "count", COUNTED, 24), record("y", "cold-room", "reading", COUNTED, 6.3)));
+    assert.deepEqual(repeat.findings.map(({ rule }) => rule), run(supermarket).findings.map(({ rule }) => rule));
+    assert.deepEqual(resultOf(repeat, "cold-room-temperature").facts.values, [4.1, 4.9, 5.6, 6.3]);
+    const settled = run(supermarket, (data) => data.entries.push(record("x", "rice", "count", COUNTED, 500), record("y", "rice", "count", "2026-12-29T06:30:00+01:00", 480)));
+    assert.equal(resultOf(settled, "rice-cover").state, "passes");
+  });
   test("left alone for three weeks, neither company is called healthy", () => {
     for (const sample of [supermarket, factory]) {
       const states = run(sample, () => {}, 21 * 24).results.map(({ state }) => state);
