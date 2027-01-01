@@ -15,10 +15,34 @@ export function explain(company, finding) {
   return type.explain(finding, context);
 }
 
-/** The responses to compare for a finding. At most one is suggested. */
-export function responsesTo({ company, entries, now, finding }) {
+/**
+ * The responses to compare for a finding. At most one is suggested.
+ * @param committed cash already promised to other responses
+ * @param quotes a supplier's quotes, by response id
+ */
+export function responsesTo({ company, entries, now, finding, committed = 0, quotes = {} }) {
   const { type, ...context } = parts(company, finding.rule);
-  return type.responses({ ...context, entries, now, result: finding });
+  return type.responses({ ...context, entries, now, result: finding, committed, quotes });
+}
+
+/** The exact request a supplier can price, or null when the response is not an order from one. */
+export function quoteRequest(company, ruleId, response) {
+  const { item } = parts(company, ruleId);
+  return response.kind === "order" && item.supplier ? { sku: item.supplier.sku, quantity: response.quantity, deliveryType: response.delivery } : null;
+}
+
+/** Simulated records for what follows an action, and for everything else meanwhile. */
+export function simulate({ company, rule: ruleId, response, works, entries, now, results, busy }) {
+  const { type, ...context } = parts(company, ruleId);
+  const resultOf = (id) => results.find(({ rule }) => rule === id);
+  const made = type.simulate({ ...context, response, works, now, result: resultOf(ruleId) });
+  const until = Math.max(...made.map(({ at }) => at));
+  // Nothing is made up about another problem that is waiting for its own proof.
+  const others = results.filter(({ rule }) => rule !== ruleId && !busy.includes(rule)).flatMap((result) => {
+    const { type: other, ...about } = parts(company, result.rule);
+    return other.idle({ ...about, from: now, until, entries, result });
+  });
+  return [...others, ...made].sort((a, b) => a.at - b.at);
 }
 
 /**

@@ -5,7 +5,7 @@
     "industry": "Supermarket",
     "currency": "NGN",
     "limits": {
-      "cash": 1800000,
+      "cash": 3000000,
       "singleOrder": 1650000
     },
     "departments": [
@@ -42,7 +42,6 @@
         "name": "25 kg bags of rice",
         "unit": "bags",
         "sku": "RICE-001",
-        "supplierPage": "./index.html#sample",
         "deliveries": [
           {
             "id": "urgent",
@@ -76,7 +75,11 @@
             "quantity": 60,
             "delivery": "standard"
           }
-        ]
+        ],
+        "supplier": {
+          "id": "harbour_wholesale",
+          "sku": "RICE-001"
+        }
       },
       {
         "id": "facilities-budget",
@@ -340,5 +343,132 @@
       "source": "sample",
       "value": 6.3
     }
-  ]
+  ],
+  "floor": {
+    "size": [
+      14,
+      10
+    ],
+    "aisle": 4.6,
+    "zones": [
+      {
+        "department": "stock",
+        "x": 0,
+        "y": 0,
+        "w": 5,
+        "d": 4
+      },
+      {
+        "department": "facilities",
+        "x": 5,
+        "y": 0,
+        "w": 5,
+        "d": 4
+      },
+      {
+        "department": "money",
+        "x": 10,
+        "y": 0,
+        "w": 4,
+        "d": 4
+      },
+      {
+        "department": "sales",
+        "x": 0,
+        "y": 5.2,
+        "w": 9.4,
+        "d": 4.8
+      },
+      {
+        "department": "buying",
+        "x": 9.4,
+        "y": 5.2,
+        "w": 4.6,
+        "d": 4.8
+      }
+    ],
+    "objects": [
+      {
+        "kind": "stack",
+        "x": 0.8,
+        "y": 0.8,
+        "w": 2.2,
+        "d": 2,
+        "item": "rice"
+      },
+      {
+        "kind": "shelf",
+        "x": 3.7,
+        "y": 0.4,
+        "w": 0.8,
+        "d": 3.1
+      },
+      {
+        "kind": "room",
+        "x": 5.7,
+        "y": 0.5,
+        "w": 3.4,
+        "d": 2.5,
+        "item": "cold-room"
+      },
+      {
+        "kind": "desk",
+        "x": 10.5,
+        "y": 0.6,
+        "w": 1.7,
+        "d": 1.1,
+        "item": "facilities-budget"
+      },
+      {
+        "kind": "desk",
+        "x": 11.9,
+        "y": 2.4,
+        "w": 1.5,
+        "d": 1.0,
+        "item": "promotions-budget"
+      },
+      {
+        "kind": "shelf",
+        "x": 0.9,
+        "y": 6,
+        "w": 0.9,
+        "d": 3.4
+      },
+      {
+        "kind": "shelf",
+        "x": 2.9,
+        "y": 6,
+        "w": 0.9,
+        "d": 3.4
+      },
+      {
+        "kind": "shelf",
+        "x": 4.9,
+        "y": 6,
+        "w": 0.9,
+        "d": 3.4
+      },
+      {
+        "kind": "shelf",
+        "x": 6.9,
+        "y": 6,
+        "w": 0.9,
+        "d": 3.4
+      },
+      {
+        "kind": "counter",
+        "x": 10.3,
+        "y": 6.1,
+        "w": 2.7,
+        "d": 0.8
+      },
+      {
+        "kind": "counter",
+        "x": 10.3,
+        "y": 8.1,
+        "w": 2.7,
+        "d": 0.8
+      }
+    ]
+  }
 }

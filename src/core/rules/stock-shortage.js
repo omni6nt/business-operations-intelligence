@@ -1,7 +1,7 @@
 // Will stock run out before more can arrive? Works for anything counted, used and delivered.
 import { entriesAbout } from "../entries.js";
 import { DAY, HOUR, round } from "../values.js";
-import { fits, notEnoughData, suggest } from "./shared.js";
+import { fits, notEnoughData, simulated, suggest } from "./shared.js";
 
 export const stockShortage = {
   itemKind: "stock",
@@ -80,29 +80,28 @@ export const stockShortage = {
     };
   },
 
-  /** The company's own order options, and a supplier quote where it has a supplier page. */
-  responses({ rule, item, company, result }) {
+  /** The company's own order options. A supplier's quote replaces the estimate for its order. */
+  responses({ rule, item, company, result, committed, quotes }) {
     const { onHand, perDay, slowestDeliveryDays } = result.facts;
     const orders = item.orderOptions.map(({ quantity, delivery }) => {
-      const terms = item.deliveries.find(({ id }) => id === delivery);
-      const cost = round(quantity * terms.unitCost + terms.fee);
-      const inTime = terms.days < onHand / perDay;
-      const cover = (Math.max(0, onHand - perDay * terms.days) + quantity) / perDay;
+      const id = `order-${quantity}-${delivery}`;
+      const terms = item.deliveries.find((entry) => entry.id === delivery);
+      const quote = quotes[id];
+      const cost = quote ? quote.total : round(quantity * terms.unitCost + terms.fee);
+      const arrives = quote ? quote.leadTimeDays : terms.days;
+      const inTime = arrives < onHand / perDay;
+      const cover = (Math.max(0, onHand - perDay * arrives) + quantity) / perDay;
       const lasts = cover > slowestDeliveryDays && cover >= rule.minimumDaysCover;
       const spare = cover - Math.max(slowestDeliveryDays, rule.minimumDaysCover);
       return {
-        id: `order-${quantity}-${delivery}`, kind: "order", label: `Order ${quantity} ${item.unit}, ${terms.name.toLowerCase()} delivery`,
-        cost, days: terms.days, quantity, ...fits(company, cost), shouldWork: inTime && lasts,
+        id, kind: "order", label: `Order ${quantity} ${item.unit}, ${terms.name.toLowerCase()} delivery`,
+        cost, days: arrives, quantity, delivery, ...(quote ? { quoteId: quote.quoteId } : {}), ...fits(company, cost, committed), shouldWork: inTime && lasts,
         effect: `${inTime ? "Arrives before stock runs out" : "Arrives after stock runs out"}, and then lasts ${round(cover, 1)} days.`,
         risk: !inTime ? ["high", "Stock runs out first."] : !lasts ? ["high", "The rule would still fail."]
           : spare < 1 ? ["medium", "Less than a day to spare."] : ["low", "More than a day to spare."],
       };
     });
-    const quote = item.supplierPage ? [{
-      id: "supplier-quote", kind: "quote", label: "Ask the supplier for a quote", cost: 0, days: 0, ...fits(company, 0), shouldWork: false,
-      effect: "A request for a price only. It is not an order or a payment, and it adds no stock.", risk: ["high", "Stock keeps falling until something is ordered."],
-    }] : [];
-    return [...suggest(orders, (a, b) => a.cost - b.cost), ...quote.map((response) => ({ ...response, suggested: false }))];
+    return suggest(orders, (a, b) => a.cost - b.cost);
   },
 
   /** What must be recorded after the action. `measured` says whether the outcome can be judged. */
@@ -114,11 +113,37 @@ export const stockShortage = {
     return {
       measured: counted,
       required: [
-        response.kind === "order"
-          ? { text: `A delivery of no more than the approved ${response.quantity} ${item.unit}`, met: received > 0 && received <= response.quantity }
-          : { text: "An approved order and its delivery. A quote adds no stock", met: false },
+        { text: `A delivery of no more than the approved ${response.quantity} ${item.unit}`, met: received > 0 && received <= response.quantity },
         { text: "A stock count made after the delivery", met: counted && received > 0 },
       ],
     };
+  },
+
+  /** Plausible records for what follows an action: as planned, or with half the order missing. */
+  simulate({ item, response, works, now, result }) {
+    const { onHand, perDay } = result.facts;
+    const arrives = now + response.days * DAY;
+    const received = works ? response.quantity : Math.max(1, Math.floor(response.quantity / 2));
+    const used = [];
+    let left = onHand;
+    for (let at = now + DAY; at <= arrives; at += DAY) {
+      const amount = Math.min(left, Math.round(perDay));
+      left -= amount;
+      used.push(simulated(item, "use", at - HOUR, amount));
+    }
+    return [...used, simulated(item, "delivery", arrives, received), simulated(item, "count", arrives + HOUR, left + received)];
+  },
+
+  /** What is normally recorded while time passes: daily use, and a count each morning. */
+  idle({ item, from, until, result }) {
+    if (!result.facts) return [];
+    let left = result.facts.onHand;
+    const records = [];
+    for (let at = from + DAY; at <= until; at += DAY) {
+      const amount = Math.min(left, Math.round(result.facts.perDay));
+      left -= amount;
+      records.push(simulated(item, "use", at - 2 * HOUR, amount), simulated(item, "count", at - HOUR, left));
+    }
+    return records;
   },
 };

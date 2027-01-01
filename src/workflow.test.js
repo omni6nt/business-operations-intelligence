@@ -89,10 +89,8 @@ test("responses use the company's own terms and limits", () => {
   assert.deepEqual([rice["order-40-urgent"].cost, rice["order-40-urgent"].suggested, rice["order-40-urgent"].shouldWork], [1602000, true, true]);
   // Thirty bags arrive in time but leave 3.5 days, and the slowest delivery takes 4.
   assert.deepEqual([rice["order-30-urgent"].shouldWork, rice["order-30-urgent"].risk[0]], [false, "high"]);
-  assert.deepEqual([rice["order-60-urgent"].withinCash, rice["order-60-urgent"].withinOrderLimit], [false, false]);
+  assert.deepEqual([rice["order-60-urgent"].withinCash, rice["order-60-urgent"].withinOrderLimit], [true, false]);
   assert.match(rice["order-60-standard"].effect, /after stock runs out/);
-  assert.match(rice["supplier-quote"].effect, /not an order or a payment/);
-  assert.ok(new Session(SAMPLES.factory).responses("film-cover").every(({ kind }) => kind !== "quote"));
   assert.equal(session.responses("facilities-spending")[0].amount, 63000);
 });
 
@@ -155,22 +153,22 @@ test("a rejection approves nothing, needs a reason, and stays in the history", (
   refused(session, { do: "assign", rule: "rice-cover", department: "stock" }, /approved response/);
 });
 test("one approval covers one action, however often it is sent", () => {
-  const session = upTo("awaiting", SAMPLES.supermarket, "rice-cover", "order-40-urgent");
-  const old = approveStep(session, "rice-cover");
+  const session = upTo("awaiting", SAMPLES.supermarket, "facilities-spending", "transfer-promotions-budget");
+  const old = approveStep(session, "facilities-spending");
   ok(session.act(old));
   refused(session, old, /No response is waiting/);
-  ok(session.act({ do: "assign", rule: "rice-cover", department: "stock" }));
-  refused(session, { do: "assign", rule: "rice-cover", department: "buying" }, /Only an approved/);
-  ok(session.act(actionStep("rice-cover")));
-  refused(session, actionStep("rice-cover", day(29, "08:30")), /only be recorded once/);
+  ok(session.act({ do: "assign", rule: "facilities-spending", department: "stock" }));
+  refused(session, { do: "assign", rule: "facilities-spending", department: "buying" }, /Only an approved/);
+  ok(session.act(actionStep("facilities-spending")));
+  refused(session, actionStep("facilities-spending", day(29, "08:30")), /only be recorded once/);
   // The same response, put forward again, still needs a new approval.
-  ok(session.act({ do: "stop", rule: "rice-cover", ...ADA, reason: "Supplier closed" }));
+  ok(session.act({ do: "stop", rule: "facilities-spending", ...ADA, reason: "Supplier closed" }));
   refused(session, old, /No response is waiting/);
-  refused(session, actionStep("rice-cover", day(29, "08:30")), /only be recorded once, after/);
-  ok(session.act({ do: "propose", rule: "rice-cover", response: "order-40-urgent" }));
+  refused(session, actionStep("facilities-spending", day(29, "08:30")), /only be recorded once, after/);
+  ok(session.act({ do: "propose", rule: "facilities-spending", response: "transfer-promotions-budget" }));
   refused(session, old, /earlier proposal/);
-  ok(session.act(approveStep(session, "rice-cover")));
-  assert.equal(latest(session, "rice-cover").approval.number, 2);
+  ok(session.act(approveStep(session, "facilities-spending")));
+  assert.equal(latest(session, "facilities-spending").approval.number, 2);
 });
 test("an approval for one problem does not touch another", () => {
   const session = upTo("awaiting", SAMPLES.supermarket, "rice-cover", "order-40-urgent");
@@ -309,18 +307,95 @@ test("a late delivery fails only once it was due", () => {
   ok(session.act({ do: "check", rule: "rice-cover" }));
   assert.equal(latest(session, "rice-cover").status, "reopened");
 });
-test("a quote or a pause never resolves anything", () => {
-  const quote = upTo("checking", SAMPLES.supermarket, "rice-cover", "supplier-quote");
-  addAll(quote, "rice", FIXES["rice-cover"][2]);
-  refused(quote, { do: "check", rule: "rice-cover" }, /do not show/);
-  const failing = upTo("checking", SAMPLES.supermarket, "rice-cover", "supplier-quote");
-  addAll(failing, "rice", [["count", day(29, "09:00"), 22]]);
-  ok(failing.act({ do: "check", rule: "rice-cover" }));
-  assert.equal(latest(failing, "rice-cover").status, "reopened");
+test("a pause never resolves anything", () => {
   const pause = upTo("checking", SAMPLES.supermarket, "facilities-spending", "pause");
   addAll(pause, "facilities-budget", [["expense", day(29, "09:00"), 500, { note: "Bulbs" }]]);
   ok(pause.act({ do: "check", rule: "facilities-spending" }));
   assert.equal(latest(pause, "facilities-spending").status, "reopened");
+});
+const QUOTE = (over = {}) => ({ quoteId: "HW-1", sku: "RICE-001", quantity: 40, deliveryType: "urgent", unitPrice: 38800, subtotal: 1552000, deliveryFee: 18000, total: 1570000, leadTimeDays: 1, validUntil: new Date(Date.now() + 600_000).toISOString(), synthetic: true, orderPlaced: false, ...over });
+const quoteStep = (quote, response = "order-40-urgent") => ({ do: "quote", rule: "rice-cover", response, supplier: "Harbour Wholesale", quote });
+test("a supplier's quote replaces the estimate, orders nothing, and needs a new choice", () => {
+  const session = upTo("awaiting", SAMPLES.supermarket, "rice-cover", "order-40-urgent");
+  const old = approveStep(session, "rice-cover");
+  ok(session.act(quoteStep(QUOTE())));
+  assert.equal(latest(session, "rice-cover").status, "investigated");
+  refused(session, old, /No response is waiting/);
+  const order = session.responses("rice-cover").find(({ id }) => id === "order-40-urgent");
+  assert.deepEqual([order.cost, order.quoteId], [1570000, "HW-1"]);
+  ok(session.act({ do: "propose", rule: "rice-cover", response: "order-40-urgent" }));
+  ok(session.act(approveStep(session, "rice-cover")));
+  assert.equal(latest(session, "rice-cover").approval.response.cost, 1570000);
+  refused(session, quoteStep(QUOTE()), /already been approved/);
+  assert.deepEqual(Session.restore(SAMPLES.supermarket, session.save()).problems, session.problems);
+});
+test("a quote that is wrong in any way is refused", () => {
+  const session = upTo("investigated", SAMPLES.supermarket, "rice-cover");
+  for (const [over, reason] of [[{ total: 1 }, /add up/], [{ quantity: 41 }, /match/], [{ sku: "OTHER" }, /match/], [{ orderPlaced: true }, /orders nothing/], [{ quoteId: "<b>" }, /reference/],
+    [{ validUntil: "2020-01-01T00:00:00Z" }, /expired/], [{ validUntil: "2099-01-01T00:00:00Z" }, /believable/], [{ leadTimeDays: 0 }, /delivery time/]]) refused(session, quoteStep(QUOTE(over)), reason);
+  refused(session, { ...quoteStep(QUOTE()), response: "order-9" }, /no supplier/);
+  refused(session, { ...quoteStep(QUOTE()), supplier: "" }, /name is missing/);
+});
+test("cash promised to one response is not available to another", () => {
+  const sample = structuredClone(SAMPLES.supermarket);
+  sample.company.limits.cash = 1640000;
+  const session = upTo("approved", sample, "rice-cover", "order-40-urgent");
+  assert.equal(session.committed, 1602000);
+  ok(session.act({ do: "investigate", rule: "cold-room-temperature" }));
+  refused(session, { do: "propose", rule: "cold-room-temperature", response: "inspect-today" }, /over the company's limits/);
+  ok(session.act({ do: "propose", rule: "cold-room-temperature", response: "inspect-tomorrow" }));
+  // Stopped before anything was done, so the cash is free again.
+  ok(session.act({ do: "stop", rule: "rice-cover", ...ADA, reason: "Supplier closed" }));
+  assert.equal(session.committed, 0);
+});
+test("cash stays spent when a response was carried out and failed", () => {
+  const session = upTo("checking", SAMPLES.supermarket, "rice-cover", "order-40-urgent");
+  ok(session.act({ do: "simulate", rule: "rice-cover", works: false }));
+  ok(session.act({ do: "check", rule: "rice-cover" }));
+  assert.deepEqual([latest(session, "rice-cover").status, session.committed], ["reopened", 1602000]);
+});
+test("a simulation is marked as one, and both endings work for every finding", () => {
+  for (const [rule, [company, response]] of Object.entries(FIXES)) {
+    for (const works of [true, false]) {
+      const session = upTo("checking", SAMPLES[company], rule, response);
+      ok(session.act({ do: "simulate", rule, works }));
+      assert.ok(session.typed.length > 0 && session.typed.every(({ source }) => source === "replay"));
+      ok(session.act({ do: "check", rule }));
+      assert.equal(latest(session, rule).status, works ? "resolved" : "reopened", `${rule} ${works}`);
+      // Every other problem is still there, whatever time has passed.
+      const others = new Session(SAMPLES[company]).detect().findings.map((finding) => finding.rule).filter((id) => id !== rule).sort();
+      assert.deepEqual(session.detect().findings.map((finding) => finding.rule).filter((id) => id !== rule).sort(), others, `${rule} ${works}`);
+      assert.deepEqual(Session.restore(SAMPLES[company], session.save()).problems, session.problems);
+    }
+  }
+});
+test("a simulation cannot be started without a recorded action, or make up proof for another problem", () => {
+  refused(upTo("assigned", SAMPLES.supermarket, "rice-cover", "order-40-urgent"), { do: "simulate", rule: "rice-cover", works: true }, /no recorded action/);
+  const session = upTo("checking", SAMPLES.supermarket, "rice-cover", "order-40-urgent");
+  refused(session, { do: "simulate", rule: "rice-cover", works: "yes" }, /no recorded action/);
+  ok(session.act({ do: "investigate", rule: "cold-room-temperature" }));
+  ok(session.act({ do: "propose", rule: "cold-room-temperature", response: "inspect-today" }));
+  ok(session.act(approveStep(session, "cold-room-temperature")));
+  ok(session.act({ do: "assign", rule: "cold-room-temperature", department: "facilities" }));
+  ok(session.act(actionStep("cold-room-temperature", day(29, "08:10"))));
+  ok(session.act({ do: "simulate", rule: "rice-cover", works: true }));
+  assert.ok(session.typed.every(({ item }) => item !== "cold-room"));
+  refused(session, { do: "check", rule: "cold-room-temperature" }, /New records are needed/);
+});
+test("the company's own limits can be changed, but not under an approved response", () => {
+  const session = new Session(SAMPLES.supermarket);
+  ok(session.act({ do: "setting", rule: "promotions-spending", setting: "failAbovePercent", value: 30 }));
+  assert.equal(session.detect().results.find(({ rule }) => rule === "promotions-spending").state, "fails");
+  ok(session.act({ do: "limit", limit: "singleOrder", value: 2500000 }));
+  assert.equal(session.responses("rice-cover").find(({ id }) => id === "order-60-urgent").withinOrderLimit, true);
+  for (const step of [{ setting: "limit", value: 1 }, { setting: "id", value: 3 }, { setting: "failAbovePercent", value: 900 }, { setting: "__proto__", value: 1 }]) refused(session, { do: "setting", rule: "promotions-spending", ...step }, /./);
+  refused(session, { do: "limit", limit: "other", value: 1 }, /./);
+  const busy = upTo("approved", SAMPLES.supermarket, "rice-cover", "order-40-urgent");
+  refused(busy, { do: "setting", rule: "rice-cover", setting: "minimumDaysCover", value: 0 }, /cannot change/);
+  refused(busy, { do: "limit", limit: "cash", value: 9e9 }, /cannot change/);
+  assert.deepEqual(Session.restore(SAMPLES.supermarket, session.save()).company, session.company);
+  session.reset();
+  assert.deepEqual(session.company, new Session(SAMPLES.supermarket).company);
 });
 test("stopping a response reopens the problem, and never resolves it", () => {
   for (const stage of ["approved", "assigned", "checking"]) {

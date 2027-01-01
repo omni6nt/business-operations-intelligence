@@ -2,8 +2,8 @@
 // The readings are facts. What causes them is not known until somebody looks, so a failure
 // here is only ever a suspicion.
 import { entriesAbout } from "../entries.js";
-import { HOUR, round } from "../values.js";
-import { fits, notEnoughData, suggest } from "./shared.js";
+import { DAY, HOUR, round } from "../values.js";
+import { fits, notEnoughData, simulated, suggest } from "./shared.js";
 
 export const risingReading = {
   itemKind: "equipment",
@@ -58,9 +58,9 @@ export const risingReading = {
     };
   },
 
-  responses({ rule, item, company }) {
+  responses({ rule, item, company, committed }) {
     const checks = item.checks.map(({ id, label, cost, hours, inspects }) => ({
-      id, kind: "check", label, cost, days: hours / 24, inspects, ...fits(company, cost), shouldWork: inspects,
+      id, kind: "check", label, cost, days: hours / 24, inspects, ...fits(company, cost, committed), shouldWork: inspects,
       effect: inspects ? "Can find the cause." : "Does not find the cause, so it cannot close the problem on its own.",
       // The rule's own limit on how long the item may go without a reading.
       risk: !inspects ? ["high", "The cause stays unknown."] : hours > rule.staleAfterHours ? ["medium", "It could get worse while waiting."] : ["low", "It is looked at soon."],
@@ -81,5 +81,24 @@ export const risingReading = {
       // Readings from before the action say nothing about whether it worked.
       judge: entries.filter((entry) => entry.item !== item.id || entry.type !== "reading" || readings.includes(entry)),
     };
+  },
+
+  /** An inspection and the readings after it: back to normal, or still too high. */
+  simulate({ rule, item, response, works, now }) {
+    const start = now + response.days * DAY + HOUR / 2;
+    const gap = Math.min(HOUR, (rule.staleAfterHours * HOUR) / 2);
+    const readings = Array.from({ length: rule.readingsInARow }, (_, index) => {
+      const step = rule.risingBy * (0.2 + 0.2 * index);
+      return simulated(item, "reading", start + gap * (index + 1), works && response.inspects ? rule.limit - rule.risingBy * 0.2 - step : rule.limit + step);
+    });
+    return [...(response.inspects ? [simulated(item, "inspection", start, undefined, { note: works ? "Cause found and repaired" : "Looked at, but the cause was not found" })] : []), ...readings];
+  },
+
+  /** While time passes, the readings stay where they were. */
+  idle({ rule, item, from, until, entries }) {
+    const last = entriesAbout(entries, item.id, { until: from, types: ["reading"] }).at(-1);
+    if (!last) return [];
+    const gap = (rule.staleAfterHours * HOUR) / 2;
+    return Array.from({ length: Math.floor((until - from) / gap) }, (_, index) => simulated(item, "reading", from + gap * (index + 1), last.value));
   },
 };

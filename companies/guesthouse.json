@@ -1,0 +1,421 @@
+{
+  "startsAt": "2026-12-29T07:00:00+01:00",
+  "company": {
+    "name": "Palmgrove Guesthouse (fictional)",
+    "industry": "Guesthouse",
+    "currency": "NGN",
+    "limits": {
+      "cash": 1200000,
+      "singleOrder": 500000
+    },
+    "departments": [
+      {
+        "id": "housekeeping",
+        "name": "Housekeeping",
+        "contact": "Head housekeeper"
+      },
+      {
+        "id": "kitchen",
+        "name": "Kitchen",
+        "contact": "Head cook"
+      },
+      {
+        "id": "reception",
+        "name": "Reception",
+        "contact": "Front desk lead"
+      },
+      {
+        "id": "accounts",
+        "name": "Accounts",
+        "contact": "Bookkeeper"
+      }
+    ],
+    "items": [
+      {
+        "id": "linen",
+        "kind": "stock",
+        "name": "Clean linen sets",
+        "unit": "sets",
+        "deliveries": [
+          {
+            "id": "same-day",
+            "name": "Same-day laundry",
+            "days": 1,
+            "fee": 12000,
+            "unitCost": 1800
+          },
+          {
+            "id": "normal",
+            "name": "Normal laundry",
+            "days": 3,
+            "fee": 4000,
+            "unitCost": 1400
+          }
+        ],
+        "orderOptions": [
+          {
+            "quantity": 40,
+            "delivery": "same-day"
+          },
+          {
+            "quantity": 60,
+            "delivery": "same-day"
+          },
+          {
+            "quantity": 90,
+            "delivery": "normal"
+          }
+        ]
+      },
+      {
+        "id": "fridge",
+        "kind": "equipment",
+        "name": "Kitchen fridge",
+        "unit": "°C",
+        "checks": [
+          {
+            "id": "clear-vents",
+            "label": "Clear the vents and check the door",
+            "cost": 0,
+            "hours": 0.5,
+            "inspects": false
+          },
+          {
+            "id": "technician",
+            "label": "Send a technician today",
+            "cost": 35000,
+            "hours": 4,
+            "inspects": true
+          }
+        ]
+      },
+      {
+        "id": "power-budget",
+        "kind": "budget",
+        "name": "Generator fuel budget",
+        "unit": "NGN",
+        "approvedLimit": 300000,
+        "period": {
+          "from": "2026-12-01T00:00:00+01:00",
+          "to": "2027-01-01T00:00:00+01:00"
+        }
+      },
+      {
+        "id": "kitchen-budget",
+        "kind": "budget",
+        "name": "Kitchen budget",
+        "unit": "NGN",
+        "approvedLimit": 450000,
+        "period": {
+          "from": "2026-12-01T00:00:00+01:00",
+          "to": "2027-01-01T00:00:00+01:00"
+        }
+      }
+    ],
+    "rules": [
+      {
+        "id": "linen-cover",
+        "type": "stock_shortage",
+        "item": "linen",
+        "department": "housekeeping",
+        "enabled": true,
+        "minimumDaysCover": 3,
+        "averageOverDays": 7,
+        "minimumDaysRecorded": 4,
+        "staleAfterHours": 48
+      },
+      {
+        "id": "fridge-temperature",
+        "type": "rising_reading",
+        "item": "fridge",
+        "department": "kitchen",
+        "enabled": true,
+        "limit": 5,
+        "readingsInARow": 3,
+        "risingBy": 2,
+        "staleAfterHours": 12
+      },
+      {
+        "id": "power-spending",
+        "type": "overspending",
+        "item": "power-budget",
+        "department": "reception",
+        "enabled": true,
+        "failAbovePercent": 100,
+        "staleAfterDays": 14
+      },
+      {
+        "id": "kitchen-spending",
+        "type": "overspending",
+        "item": "kitchen-budget",
+        "department": "kitchen",
+        "enabled": true,
+        "failAbovePercent": 100,
+        "staleAfterDays": 14
+      }
+    ]
+  },
+  "entries": [
+    {
+      "id": "linen-use-22",
+      "item": "linen",
+      "type": "use",
+      "at": "2026-12-22T20:00:00+01:00",
+      "source": "sample",
+      "value": 17
+    },
+    {
+      "id": "linen-use-23",
+      "item": "linen",
+      "type": "use",
+      "at": "2026-12-23T20:00:00+01:00",
+      "source": "sample",
+      "value": 19
+    },
+    {
+      "id": "linen-use-24",
+      "item": "linen",
+      "type": "use",
+      "at": "2026-12-24T20:00:00+01:00",
+      "source": "sample",
+      "value": 20
+    },
+    {
+      "id": "linen-use-25",
+      "item": "linen",
+      "type": "use",
+      "at": "2026-12-25T20:00:00+01:00",
+      "source": "sample",
+      "value": 16
+    },
+    {
+      "id": "linen-use-26",
+      "item": "linen",
+      "type": "use",
+      "at": "2026-12-26T20:00:00+01:00",
+      "source": "sample",
+      "value": 18
+    },
+    {
+      "id": "linen-use-27",
+      "item": "linen",
+      "type": "use",
+      "at": "2026-12-27T20:00:00+01:00",
+      "source": "sample",
+      "value": 19
+    },
+    {
+      "id": "linen-use-28",
+      "item": "linen",
+      "type": "use",
+      "at": "2026-12-28T20:00:00+01:00",
+      "source": "sample",
+      "value": 17
+    },
+    {
+      "id": "linen-count-29",
+      "item": "linen",
+      "type": "count",
+      "at": "2026-12-29T06:00:00+01:00",
+      "source": "sample",
+      "value": 43
+    },
+    {
+      "id": "fridge-1",
+      "item": "fridge",
+      "type": "reading",
+      "at": "2026-12-29T00:00:00+01:00",
+      "source": "sample",
+      "value": 3.4
+    },
+    {
+      "id": "fridge-2",
+      "item": "fridge",
+      "type": "reading",
+      "at": "2026-12-29T02:00:00+01:00",
+      "source": "sample",
+      "value": 3.2
+    },
+    {
+      "id": "fridge-3",
+      "item": "fridge",
+      "type": "reading",
+      "at": "2026-12-29T04:00:00+01:00",
+      "source": "sample",
+      "value": 3.5
+    },
+    {
+      "id": "fridge-4",
+      "item": "fridge",
+      "type": "reading",
+      "at": "2026-12-29T06:00:00+01:00",
+      "source": "sample",
+      "value": 3.3
+    },
+    {
+      "id": "power-1",
+      "item": "power-budget",
+      "type": "expense",
+      "at": "2026-12-04T12:00:00+01:00",
+      "source": "sample",
+      "value": 110000,
+      "note": "Diesel"
+    },
+    {
+      "id": "power-2",
+      "item": "power-budget",
+      "type": "expense",
+      "at": "2026-12-13T12:00:00+01:00",
+      "source": "sample",
+      "value": 95000,
+      "note": "Diesel"
+    },
+    {
+      "id": "power-3",
+      "item": "power-budget",
+      "type": "expense",
+      "at": "2026-12-24T12:00:00+01:00",
+      "source": "sample",
+      "value": 135000,
+      "note": "Diesel for the holiday week"
+    },
+    {
+      "id": "kitchen-1",
+      "item": "kitchen-budget",
+      "type": "expense",
+      "at": "2026-12-06T12:00:00+01:00",
+      "source": "sample",
+      "value": 140000,
+      "note": "Market run"
+    },
+    {
+      "id": "kitchen-2",
+      "item": "kitchen-budget",
+      "type": "expense",
+      "at": "2026-12-20T12:00:00+01:00",
+      "source": "sample",
+      "value": 165000,
+      "note": "Market run"
+    }
+  ],
+  "floor": {
+    "size": [
+      14,
+      10
+    ],
+    "aisle": 4.6,
+    "zones": [
+      {
+        "department": "housekeeping",
+        "x": 0,
+        "y": 0,
+        "w": 5,
+        "d": 4
+      },
+      {
+        "department": "kitchen",
+        "x": 5,
+        "y": 0,
+        "w": 5,
+        "d": 4
+      },
+      {
+        "department": "accounts",
+        "x": 10,
+        "y": 0,
+        "w": 4,
+        "d": 4
+      },
+      {
+        "department": "reception",
+        "x": 0,
+        "y": 5.2,
+        "w": 14,
+        "d": 4.8
+      }
+    ],
+    "objects": [
+      {
+        "kind": "stack",
+        "x": 0.8,
+        "y": 0.8,
+        "w": 2.2,
+        "d": 2,
+        "item": "linen"
+      },
+      {
+        "kind": "shelf",
+        "x": 3.7,
+        "y": 0.4,
+        "w": 0.8,
+        "d": 3.1
+      },
+      {
+        "kind": "room",
+        "x": 5.7,
+        "y": 0.5,
+        "w": 1.9,
+        "d": 1.9,
+        "item": "fridge"
+      },
+      {
+        "kind": "counter",
+        "x": 8.1,
+        "y": 0.7,
+        "w": 1.2,
+        "d": 2.6
+      },
+      {
+        "kind": "desk",
+        "x": 10.5,
+        "y": 0.6,
+        "w": 1.7,
+        "d": 1.1,
+        "item": "power-budget"
+      },
+      {
+        "kind": "desk",
+        "x": 11.9,
+        "y": 2.4,
+        "w": 1.5,
+        "d": 1,
+        "item": "kitchen-budget"
+      },
+      {
+        "kind": "bed",
+        "x": 0.9,
+        "y": 6.1,
+        "w": 1.5,
+        "d": 2.4
+      },
+      {
+        "kind": "bed",
+        "x": 3.2,
+        "y": 6.1,
+        "w": 1.5,
+        "d": 2.4
+      },
+      {
+        "kind": "bed",
+        "x": 5.5,
+        "y": 6.1,
+        "w": 1.5,
+        "d": 2.4
+      },
+      {
+        "kind": "counter",
+        "x": 10,
+        "y": 6.6,
+        "w": 2.8,
+        "d": 0.9
+      },
+      {
+        "kind": "crates",
+        "x": 8.3,
+        "y": 8.2,
+        "w": 1,
+        "d": 1
+      }
+    ]
+  }
+}

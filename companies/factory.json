@@ -65,7 +65,11 @@
             "quantity": 40,
             "delivery": "road"
           }
-        ]
+        ],
+        "supplier": {
+          "id": "harbour_wholesale",
+          "sku": "FILM-002"
+        }
       },
       {
         "id": "maintenance-budget",
@@ -266,5 +270,117 @@
       "source": "sample",
       "value": 94
     }
-  ]
+  ],
+  "floor": {
+    "size": [
+      14,
+      10
+    ],
+    "aisle": 4.6,
+    "zones": [
+      {
+        "department": "stores",
+        "x": 0,
+        "y": 0,
+        "w": 5,
+        "d": 4
+      },
+      {
+        "department": "maintenance",
+        "x": 5,
+        "y": 0,
+        "w": 5,
+        "d": 4
+      },
+      {
+        "department": "money",
+        "x": 10,
+        "y": 0,
+        "w": 4,
+        "d": 4
+      },
+      {
+        "department": "production",
+        "x": 0,
+        "y": 5.2,
+        "w": 14,
+        "d": 4.8
+      }
+    ],
+    "objects": [
+      {
+        "kind": "stack",
+        "x": 0.8,
+        "y": 0.8,
+        "w": 2.2,
+        "d": 2,
+        "item": "packaging-film"
+      },
+      {
+        "kind": "shelf",
+        "x": 3.7,
+        "y": 0.4,
+        "w": 0.8,
+        "d": 3.1
+      },
+      {
+        "kind": "desk",
+        "x": 5.7,
+        "y": 0.7,
+        "w": 1.8,
+        "d": 1.1,
+        "item": "maintenance-budget"
+      },
+      {
+        "kind": "shelf",
+        "x": 8.4,
+        "y": 0.4,
+        "w": 0.8,
+        "d": 3
+      },
+      {
+        "kind": "desk",
+        "x": 11,
+        "y": 1.2,
+        "w": 1.8,
+        "d": 1.1
+      },
+      {
+        "kind": "machine",
+        "x": 1,
+        "y": 6.2,
+        "w": 2.2,
+        "d": 1.8,
+        "item": "line-motor"
+      },
+      {
+        "kind": "belt",
+        "x": 3.2,
+        "y": 6.6,
+        "w": 5.6,
+        "d": 1
+      },
+      {
+        "kind": "machine",
+        "x": 8.8,
+        "y": 6.1,
+        "w": 1.8,
+        "d": 2
+      },
+      {
+        "kind": "belt",
+        "x": 10.6,
+        "y": 6.6,
+        "w": 2.4,
+        "d": 1
+      },
+      {
+        "kind": "crates",
+        "x": 11.4,
+        "y": 8.4,
+        "w": 1.6,
+        "d": 1
+      }
+    ]
+  }
 }

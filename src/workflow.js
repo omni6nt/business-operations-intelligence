@@ -2,7 +2,8 @@
 //
 // A step is something a person did. take() either refuses it, or returns the problem as it is
 // afterwards. No step can ask for "resolved": only checkOutcome() leads there.
-import { checkOutcome, responsesTo } from "./core/respond.js";
+import { quoteProblem } from "./core/quote.js";
+import { checkOutcome, quoteRequest, responsesTo } from "./core/respond.js";
 import { DAY, isObject, parseTime, textProblem } from "./core/values.js";
 
 export const STATUS = Object.freeze({
@@ -15,9 +16,10 @@ const BEFORE_APPROVAL = ["investigated", "reopened", "awaiting"];
 export const MOST_DAYS_AHEAD = 7;
 
 /**
- * @param view { company, entries, now, finding, addedCount, device }
+ * @param view { company, entries, now, finding, addedCount, device, committed }
  *   finding: the engine's current result for the problem's rule, whatever its state
- *   addedCount: how many records the visitor has added so far
+ *   addedCount: how many records have been added to the sample so far
+ *   committed: cash already spent on or promised to responses
  */
 export function take(problem, step, view) {
   const act = Object.hasOwn(STEPS, step.do) ? STEPS[step.do] : null;
@@ -26,7 +28,7 @@ export function take(problem, step, view) {
   return act.run(problem, step, view);
 }
 
-export const openProblem = (id, view) => log({ id, rule: view.finding.rule, status: "investigated", proposals: 0, approvals: 0, history: [] },
+export const openProblem = (id, view) => log({ id, rule: view.finding.rule, status: "investigated", proposals: 0, approvals: 0, spent: 0, quotes: {}, history: [] },
   view, { what: "Investigated", text: view.finding.reason, evidence: ids(view.finding) });
 
 /** Before approval, a problem whose rule passes again closes, but not as resolved. */
@@ -36,15 +38,29 @@ export function settle(problem, view) {
 }
 
 const STEPS = {
+  /** A supplier's price for one exact order. It replaces the estimate, and any choice is made again. */
+  quote: {
+    from: BEFORE_APPROVAL, otherwise: "A response has already been approved.",
+    run(problem, { response: id, supplier, quote }, view) {
+      const found = current(problem, view);
+      if (!found.ok) return found;
+      const request = quoteRequest(view.company, problem.rule, found.responses.find((entry) => entry.id === id) ?? {});
+      if (!request) return refuse("There is no supplier to ask about that response.");
+      const wrong = textProblem(supplier, { max: 60 }) ? "The supplier's name is missing." : quoteProblem(quote, request, Date.parse(view.device));
+      if (wrong) return refuse(wrong);
+      const next = { ...problem, status: problem.status === "awaiting" ? "investigated" : problem.status, proposed: null, quotes: { ...problem.quotes, [id]: quote } };
+      return done(log(next, view, { what: "Supplier quoted", by: supplier, text: `${quote.quoteId}. Nothing was ordered`, quote }));
+    },
+  },
   /** Put one response forward. It approves nothing. */
   propose: {
     from: BEFORE_APPROVAL, otherwise: "A response has already been approved.",
     run(problem, { response: id }, view) {
-      const found = current(view);
+      const found = current(problem, view);
       if (!found.ok) return found;
       const response = found.responses.find((entry) => entry.id === id);
       if (!response) return refuse("That is not one of the responses.");
-      if (!response.withinCash || !response.withinOrderLimit) return refuse("This response is over the company's limits, so it cannot be approved.");
+      if (!response.withinCash || !response.withinOrderLimit) return refuse("This response is over the company's limits, so it cannot be approved. Cash promised to other responses counts.");
       return done(log({ ...problem, status: "awaiting", proposed: response, proposals: problem.proposals + 1 }, view, { what: "Put forward for approval", text: response.label, response }));
     },
   },
@@ -55,7 +71,7 @@ const STEPS = {
       const person = who(name, role);
       if (!person.ok) return person;
       if (proposal !== problem.proposals) return refuse("This approval is for an earlier proposal. Review the current one.");
-      const found = current(view);
+      const found = current(problem, view);
       if (!found.ok) return found;
       const now = found.responses.find(({ id }) => id === problem.proposed.id);
       if (!same(now, problem.proposed) || !same(reviewed, problem.proposed)) return refuse("The response has changed since it was put forward. Choose it again and review it.");
@@ -118,16 +134,26 @@ const STEPS = {
 /** What the check needs, and what it would say now. */
 export function outcomeOf(problem, { company, entries, now }) {
   const { action, approval, rule } = problem;
-  const added = entries.filter(({ source }) => source === "typed").slice(action.addedBefore).map(({ id }) => id);
+  const added = entries.filter(({ source }) => source !== "sample").slice(action.addedBefore).map(({ id }) => id);
   return checkOutcome({ company, rule, response: approval.response, entries, added, since: action.at, now });
 }
 
-/** The approval, assignment and action end here. The history keeps them. */
-const reopen = ({ approval, assigned, action, proposed, ...rest }, status) => ({ ...rest, status });
+/** The approval, assignment and action end here. The history keeps them, and cash spent stays spent. */
+const reopen = ({ approval, assigned, action, proposed, ...rest }, status) => ({ ...rest, status, spent: rest.spent + (action ? approval.response.cost : 0) });
 
-function current({ company, entries, now, finding }) {
+/** What a problem has spent, or has been promised. */
+export const costOf = ({ spent, approval }) => spent + (approval?.response.cost ?? 0);
+
+/** The responses as they stand, using the quotes that have not expired. */
+export function responsesFor(problem, { company, entries, now, finding, committed, device }) {
+  const quotes = Object.fromEntries(Object.entries(problem.quotes).filter(([, { validUntil }]) => Date.parse(validUntil) > Date.parse(device)));
+  return responsesTo({ company, entries, now, finding, committed, quotes });
+}
+
+function current(problem, view) {
+  const { finding } = view;
   if (finding.state !== "fails") return refuse(`The records no longer show this problem clearly. ${finding.reason} Add an up-to-date record first.`);
-  return { ok: true, responses: responsesTo({ company, entries, now, finding }) };
+  return { ok: true, responses: responsesFor(problem, view) };
 }
 /** A self-declared name and role. A step that needs a reason passes it, even when it is missing. */
 function who(name, role, ...reasons) {

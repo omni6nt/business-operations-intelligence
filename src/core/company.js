@@ -80,8 +80,11 @@ export function changeCompany(company, change) {
 const idProblem = (id) => (/^[a-z][a-z0-9-]{0,39}$/.test(id ?? "") ? null : "must be a short lower-case id");
 
 function stockProblems(item, where, add) {
-  // An optional page of this site where the owner can contact a supplier about the item.
-  if (item.supplierPage !== undefined) add(`${where}: supplier page`, /^\.\/[a-z0-9-]+\.html(#[a-z-]+)?$/.test(item.supplierPage) ? null : "must be a page of this site");
+  // An optional supplier that can be asked for a price, and its code for the item.
+  if (item.supplier !== undefined) {
+    add(`${where}: supplier`, /^[a-z][a-z0-9_]{0,39}$/.test(item.supplier?.id ?? "") ? null : "needs an id");
+    add(`${where}: supplier's product code`, /^[A-Z0-9-]{1,40}$/.test(item.supplier?.sku ?? "") ? null : "must be capital letters, digits and hyphens");
+  }
   const deliveries = Array.isArray(item.deliveries) ? item.deliveries : [];
   if (deliveries.length === 0) add(`${where}: deliveries`, "must list at least one");
   for (const delivery of deliveries) {

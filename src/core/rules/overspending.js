@@ -1,7 +1,7 @@
 // Has recorded spending gone over an approved limit? Works for any budget.
 import { entriesAbout } from "../entries.js";
-import { DAY, round } from "../values.js";
-import { fits, notEnoughData, suggest } from "./shared.js";
+import { DAY, HOUR, round } from "../values.js";
+import { fits, notEnoughData, simulated, suggest } from "./shared.js";
 
 export const overspending = {
   itemKind: "budget",
@@ -46,7 +46,7 @@ export const overspending = {
     };
   },
 
-  responses({ rule, item, company, entries, now, result }) {
+  responses({ rule, item, company, entries, now, result, committed }) {
     const { spent, limit } = result.private;
     // The smallest change that brings spending back to the rule's level, in whole units.
     const amount = Math.max(1, Math.ceil(round(spent / (rule.failAbovePercent / 100) - limit)));
@@ -55,16 +55,16 @@ export const overspending = {
       const known = other.own.some(({ type }) => type === "expense");
       const enough = known && other.limit - other.spent >= amount;
       return {
-        id: `transfer-${from.id}`, kind: "transfer", label: `Move money from ${from.name}`, cost: 0, days: 0, amount, fromItem: from.id, ...fits(company, 0), shouldWork: enough,
+        id: `transfer-${from.id}`, kind: "transfer", label: `Move money from ${from.name}`, cost: 0, days: 0, amount, fromItem: from.id, ...fits(company, 0, committed), shouldWork: enough,
         effect: enough ? `Closes the gap, and ${from.name} stays within its limit.` : known ? `${from.name} does not have enough left.` : `${from.name} has no expenses recorded, so nobody can tell what is left.`,
         risk: enough ? ["low", `Less is left in ${from.name}.`] : ["high", "It could put the other budget over its limit."],
       };
     });
     return [...suggest(transfers, () => 0), {
-      id: "raise-limit", kind: "limit_change", label: "Approve a higher limit", cost: amount, days: 0, amount, ...fits(company, amount), shouldWork: true, suggested: false,
+      id: "raise-limit", kind: "limit_change", label: "Approve a higher limit", cost: amount, days: 0, amount, ...fits(company, amount, committed), shouldWork: true, suggested: false,
       effect: "Closes the gap by adding new money.", risk: ["medium", "Spends money that was not planned."],
     }, {
-      id: "pause", kind: "task", label: "Pause spending that can wait", cost: 0, days: 0, ...fits(company, 0), shouldWork: false, suggested: false,
+      id: "pause", kind: "task", label: "Pause spending that can wait", cost: 0, days: 0, ...fits(company, 0, committed), shouldWork: false, suggested: false,
       effect: "Stops the gap growing, but does not close it.", risk: ["high", "The budget stays over its limit."],
     }];
   },
@@ -86,6 +86,15 @@ export const overspending = {
       ],
     };
   },
+
+  /** The approved change in full, or only half of it. Pausing brings one more bill. */
+  simulate({ item, response, works, now }) {
+    const at = now + HOUR;
+    if (response.kind === "task") return [simulated(item, "expense", at, Math.max(1, Math.round(item.approvedLimit / 100)), { note: "A bill that could not wait" })];
+    const amount = works ? response.amount : Math.max(1, Math.floor(response.amount / 2));
+    return [simulated(item, response.kind, at, amount, response.fromItem ? { fromItem: response.fromItem } : { note: "Approved increase" })];
+  },
+  idle: () => [],
 };
 
 /** What was spent, and the limit after every recorded change, in the period so far. */
