@@ -6,9 +6,9 @@ Both sites pass the official Stage 1 checks on local copies. Run them on the liv
 |---|---|---|
 | Network | `countersign` | `harbour_wholesale` |
 | Agents | `floor_lead`, `investigator`, `fixer` | `quotation_agent` |
-| Calls | Harbour Wholesale, after the visitor agrees each time | Nobody |
+| Calls | Harbour Wholesale, after the visitor agrees each time | Its agents call nobody. Its page calls `check_operations` when a visitor presses the button |
 | Shares | `check_operations`, with every site | `get_quote`, with Countersign only |
-| Pays for AI | Itself (`publisher_funded`) | Countersign |
+| Pays for AI | Itself when it has a key, otherwise the visitor connects their own account | The same |
 
 ## What the agents can do
 
@@ -39,4 +39,5 @@ There is no action for choosing, approving, assigning, recording or closing. An 
 npm test                 # browser tests need Node 22 and Chrome, and are skipped without them
 npm run dev              # both sites on this computer
 npm run check:official -- <folder of a cognizant-ai-labs/agentic-web clone>
+npm run check:official -- <the same folder> --own-key   # as published without AI credit
 ```

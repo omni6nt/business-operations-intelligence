@@ -1,6 +1,8 @@
 # Countersign
 
-**Agents walk your business and bring you what is going wrong, with fixes. Nothing happens until you countersign. Nothing closes until new records prove it.**
+**Countersign reads a business's records, finds what is going wrong and compares the fixes. A person approves one exact fix. It stays open until new records prove that it worked.**
+
+Try it: [Countersign](https://countersign-floor.vercel.app) and its supplier, [Harbour Wholesale](https://harbour-wholesale-demo.vercel.app). No account and no AI key.
 
 ![The floor of a small supermarket, with three problems marked](docs/images/floor.png)
 
@@ -8,13 +10,13 @@ A shop, a small factory and a guesthouse fail in the same quiet ways: stock runs
 
 Countersign is an open agentic website for that. Open it and you are on the floor of a working company, drawn from its own records.
 
-1. **Look.** The agents go round. Each problem shows its records, how sure it is, and what the records cannot tell.
+1. **Look.** The round checks every department with fixed rules, not AI. Each problem shows its records, how sure it is, and what the records cannot tell.
 2. **Choose.** Fixes are compared on cost, time, risk and your own limits. One press asks the supplier's own website for its real price.
 3. **Countersign.** You approve one exact fix, once.
 4. **Do it.** A person does the work and writes down what was done.
 5. **Prove it.** Only new records can close the problem. If they say it did not work, it opens again with its history.
 
-No account and no AI key. All companies, suppliers and figures are fictional.
+All companies, suppliers and figures are fictional.
 
 ## Who decides what
 
@@ -30,7 +32,7 @@ The agents have no action for approving, recording or closing anything. They are
 
 A company is [one file](docs/company-file.md): departments, things to watch, rules, records and a floor plan. Three are included, and no code names any of them. Load your own under **Rules**.
 
-Other agentic sites can use the engine too. Countersign shares one action with everyone, `check_operations`: send a company and its records, get back what fails, why, and which records show it. It runs in the visitor's browser and stores nothing.
+Other agentic sites can use the engine too. Countersign shares one action with everyone, `check_operations`: send a company and its records, get back what fails, why, and which records show it. It runs in the visitor's browser and stores nothing. [Harbour Wholesale does this](https://harbour-wholesale-demo.vercel.app/#warehouse) with its own stock, using [one small file](sites/supplier/check-with-countersign.js) that any site can copy.
 
 ## Run it
 
@@ -63,4 +65,12 @@ More: [the agents and what they may see](docs/agentic-web.md), [publishing](docs
 - It checks records while the page is open. It does not watch anything in the background.
 - Three kinds of rule so far: stock, budgets and equipment readings.
 
-Made for the Open Agentic Web Challenge. The official runtime, the browser test harness and the first build script came through the author's earlier project, `omni6nt/service-notice-network`.
+## What is new, and what was reused
+
+Made for the Open Agentic Web Challenge. The first commit is from 29 December 2026.
+
+| New for Countersign | Reused |
+|---|---|
+| The engine, its rules, fixes and proof. The approval workflow and session. Both websites and their agents, the floor, the shared check, the three sample companies | The challenge's official runtime, unmodified, in `vendor/agentic-web` |
+| The tests of all of these | The browser test harness and the first version of the build script, from the author's earlier project `omni6nt/service-notice-network` |
+| | The Archivo typeface |

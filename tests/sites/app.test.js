@@ -21,7 +21,7 @@ const COMPANIES = ["supermarket", "factory", "guesthouse"];
 describe("the sites in Chrome", { skip }, () => {
   let out, origins, web, chrome, page, model, buyer, supplier;
   const sample = async (id) => JSON.parse(await readFile(path.join(out, `buyer/companies/${id}.json`), "utf8"));
-  const environment = { BUYER_ORIGIN: null, VERCEL_ENV: "production", AI_GATEWAY_API_KEY: "test-key-never-sent" };
+  const environment = { BUYER_ORIGIN: null, VERCEL_ENV: "production", OTARI_API_KEY: "test-key-never-sent" };
 
   before(async () => {
     out = await mkdtemp(path.join(tmpdir(), "countersign-"));
@@ -157,6 +157,7 @@ describe("the sites in Chrome", { skip }, () => {
       await page.until(() => document.querySelector(".quoted"), "the quote");
       seen = await view();
       assert.match(seen.text, /₦1,570,000\s*Supplier's price/);
+      assert.match(seen.text, /Two websites just talked[\s\S]*40 bags \(RICE-001\), urgent delivery[\s\S]*Nothing was ordered/);
       await press("Take this to countersign");
       assert.equal((await view()).tone, "sign");
       // The browser refuses an empty name.
@@ -440,5 +441,47 @@ describe("the sites in Chrome", { skip }, () => {
     const text = await page.until(() => { const shown = document.querySelector("#quote-result").textContent; return /HW-/.test(shown) ? shown : null; }, "the quote");
     assert.match(text, /₦1,570,000/);
     assert.match(text, /not an order/);
+  });
+
+  test("another company's website gets its own records checked by Countersign, with no AI", async () => {
+    page = await chrome.open(`${origins.supplier}/`);
+    await page.until(() => document.querySelectorAll("#warehouse tbody tr").length === 8, "the warehouse records");
+    await page.run(() => document.querySelector("#warehouse button").click());
+    const seen = await page.until(() => { const found = [...document.querySelectorAll("#warehouse .finding")]; return found.length ? { found: found.map((node) => [node.dataset.state, node.innerText]), proof: [...document.querySelectorAll("#warehouse [data-proof]")].map((node) => node.dataset.record) } : null; }, "the findings");
+    assert.deepEqual(seen.found.map(([state]) => state), ["passes", "fails"]);
+    assert.match(seen.found[1][1], /46 rolls last 2\.1 days/);
+    assert.ok(seen.proof.length > 0 && seen.proof.every((id) => id.startsWith("film")));
+    assert.ok(web.requests.every(({ path: file, method }) => file !== SITE_ROUTER && method !== "POST"));
+  });
+  test("a first visitor is told where to start, until they start", async () => {
+    await open();
+    const first = () => page.run(() => [...document.querySelectorAll(".docket:has(.first)")].map((node) => node.dataset.rule));
+    assert.deepEqual(await first(), ["rice-cover"]);
+    await goTo("problem/rice-cover");
+    await press("See the fixes");
+    await goTo("floor");
+    assert.deepEqual(await first(), []);
+  });
+  test("the network's sample questions are buttons that ask the agents", async () => {
+    await open("floor", "supermarket", { assistant: true });
+    assert.equal(await page.run(() => document.querySelector("#samples").hidden), false);
+    await page.run(() => document.querySelector("#samples button").click());
+    await page.until(() => document.querySelector("#samples").hidden && document.querySelectorAll(".ns-msg").length > 1, "the question in the chat");
+    await page.until(() => /What needs my attention first/.test(document.querySelector("#ns-msgs").innerText), "the question's own words");
+    // Say no to the supplier, and let the turn finish, so that none of its requests arrives during the next test.
+    await page.until(() => { const no = document.querySelector('.ns-consent button[data-d="decline"]'); no?.click(); return no; }, "the consent card");
+    await page.until(() => !document.querySelector('.ns-inputbar[data-turn-active="true"]'), "the end of the turn");
+  });
+  test("with nobody paying for AI, the whole site works and the chat offers the visitor's own account", async () => {
+    const folder = await mkdtemp(path.join(tmpdir(), "countersign-own-"));
+    try {
+      await buildSites({ out: folder, funded: false });
+      for (const file of ["agent-manifest.json", "config.js"]) web.override(`${origins.buyer}/${file}`, await readFile(path.join(folder, "buyer", file), "utf8"));
+      await open("problem/rice-cover", "supermarket", { assistant: true });
+      assert.match(await page.run(() => document.querySelector("#assistant-status").textContent), /connect your own AI account/);
+      assert.equal(await page.run(() => document.querySelector("#samples").hidden), true);
+      assert.ok(await page.run(() => document.querySelectorAll("#quick .chips button").length) >= 5);
+      assert.ok(web.requests.every(({ path: file }) => file !== SITE_ROUTER));
+    } finally { await rm(folder, { recursive: true, force: true }); }
   });
 });

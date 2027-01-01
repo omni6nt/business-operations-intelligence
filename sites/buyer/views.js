@@ -1,6 +1,7 @@
 // The record book, the history and the company's own rules.
 import { act, app, currentSample, eraseAll, go, toast, useOwnCompany } from "./app.js";
 import { RULE_TYPES } from "./lib/core/company.js";
+import { SUPPLIERS } from "./config.js";
 import { ENTRY_TYPES } from "./lib/core/entries.js";
 import { isOpen, STATUS } from "./lib/workflow.js";
 import { button, duration, field, h, money, realTime, RECORDS, recordsTable, SETTINGS, valuesOf, when } from "./parts.js";
@@ -101,6 +102,7 @@ export function drawRules(place) {
           } catch (error) { toast(error instanceof SyntaxError ? "That file is not readable JSON." : error.message, "failed"); }
           event.target.value = "";
         } }))),
+      h("h2", {}, "Use it from another website"), h("p", {}, "Any agentic website can send its own records to this engine and get the findings back, with no AI and no key. ", h("a", { href: `${SUPPLIERS[0].link}#warehouse`, target: "_blank", rel: "noopener" }, `See ${SUPPLIERS[0].name} do it`), "."),
       h("h2", {}, "Start again"), button("Erase everything I did", eraseAll, { id: "reset" }))));
 }
 

@@ -27,9 +27,9 @@
       <div id="floor-stage"><svg id="floor" aria-label="The company's floor" role="group"></svg></div>
       <section id="start" aria-labelledby="start-title">
         <h1 id="start-title">Walk the floor before you open.</h1>
-        <p>Agents check every department and bring you what is going wrong, with fixes. Nothing happens until you countersign. Nothing closes until it is proven.</p>
+        <p>Countersign reads a business’s records, finds what is going wrong and compares the fixes. You approve one exact fix. It stays open until new records prove that it worked.</p>
         <div id="choices" role="group" aria-label="Choose a company"></div>
-        <p class="aside">Three made-up companies. No account and no AI key needed.</p>
+        <p class="aside">Pick a made-up company to try it. No account and no AI key needed.</p>
       </section>
       <aside id="dockets" aria-label="What the agents found"></aside>
       <section id="problem" aria-label="Problem"></section>
@@ -43,6 +43,7 @@
         <section id="quick" aria-label="Quick answers"></section>
         <section id="assistant" aria-label="AI chat">
           <p id="assistant-status" role="status">Starting the AI chat…</p>
+          <div id="samples" class="chips" role="group" aria-label="Questions for the agents" hidden></div>
           <div id="agent-app">
             <div data-ns-slot="header"></div>
             <div data-ns-slot="chat"></div>

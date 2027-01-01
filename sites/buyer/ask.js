@@ -1,6 +1,7 @@
 // The Ask panel. Quick answers come from the records and always work. Below them is the AI
 // chat, run by the official runtime in this browser, which this site pays for.
 import { app, go, onChange, toast } from "./app.js";
+import { SITE_PAYS_FOR_AI } from "./config.js";
 import { guardConsent } from "./consent.js";
 import { quickQuestions } from "./facts.js";
 import { $, button, h } from "./parts.js";
@@ -29,6 +30,20 @@ function drawQuick() {
 }
 onChange(drawQuick);
 
+/** The network's own sample questions, as buttons that send them. */
+async function drawSamples() {
+  const { networks } = await fetch(new URL("./agent-manifest.json", import.meta.url)).then((response) => response.json());
+  const place = $("#samples");
+  place.replaceChildren(...networks[0].sample_queries.map((question) => button(question, () => {
+    const input = $("#ns-input");
+    input.value = question;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    $("#ns-send").click();
+    place.hidden = true;
+  })));
+  place.hidden = false;
+}
+
 /** Start the official runtime. The rest of the page never waits for it. */
 export async function startAssistant() {
   const status = $("#assistant-status");
@@ -36,8 +51,16 @@ export async function startAssistant() {
     const { boot } = await import("./runtime/index.js");
     const { engine } = await boot("#agent-app", { originUrl: new URL("./", import.meta.url).href, sandboxWorkerUrl: new URL("./runtime/sandbox-worker.js", import.meta.url).href });
     guardConsent(engine, (reason) => toast(`The agents' request to the supplier was stopped, because ${reason}.`, "failed"));
+    const hello = $("#agent-app .ns-msg.bot");
+    if (hello && SITE_PAYS_FOR_AI) hello.textContent = "Ask why something is wrong, what could fix it, or what the supplier would charge. You will be asked before anything leaves this page.";
+    if (!SITE_PAYS_FOR_AI) {
+      status.textContent = "Optional: to talk with the agents in your own words, connect your own AI account below. The quick answers above need nothing.";
+      document.body.dataset.assistant = "";
+      return;
+    }
     const ready = await fetch("./api/ai/status").then((response) => (response.ok ? response.json() : null)).catch(() => null);
     status.textContent = ready?.ready === false ? "The AI chat is resting. The quick answers above still work." : "Ask anything about this company. This site pays for the AI, so you need no key.";
+    if (ready?.ready !== false) await drawSamples();
   } catch (error) {
     status.textContent = "The AI chat could not load. The quick answers above still work.";
     console.error(error);

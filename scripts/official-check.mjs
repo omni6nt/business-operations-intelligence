@@ -1,6 +1,6 @@
 // Runs the challenge's own checks on both sites, on this computer.
 //
-//   node scripts/official-check.mjs <folder of a cognizant-ai-labs/agentic-web clone>
+//   node scripts/official-check.mjs <folder of a cognizant-ai-labs/agentic-web clone> [--own-key]
 //
 // It sends no real model request, and it checks local copies, not the deployed sites.
 import { spawn, spawnSync } from "node:child_process";
@@ -32,7 +32,9 @@ function check(what, args, show) {
 }
 
 try {
-  await buildSites({ out, origins });
+  const funded = !process.argv.includes("--own-key");
+  console.log(funded ? "With the site paying for AI:" : "With visitors using their own AI account:");
+  await buildSites({ out, origins, funded });
   for (const [site, origin] of Object.entries(origins)) {
     const { hostname, port } = new URL(origin);
     servers.push(spawn(process.execPath, [path.join(skill, "serve_site.mjs"), path.join(out, site), "--port", port, "--open-as", hostname], { stdio: "ignore" }));

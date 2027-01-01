@@ -27,7 +27,8 @@ export function drawProblem(place, rule) {
   place.replaceChildren(
     h("header", {}, h("a", { href: "#floor", class: "back" }, "Back to the floor"),
       h("h1", { tabindex: "-1" }, item.name),
-      h("p", { class: "tone" }, tone === "trouble" && result.label ? `${result.label === "confirmed" ? "Confirmed" : "Suspected"}. ${problem?.status === "reopened" ? "Reopened" : TONES[tone]}` : TONES[tone])),
+      h("p", { class: "tone" }, tone === "trouble" && result.label ? `${result.label === "confirmed" ? "Confirmed" : "Suspected"}. ${problem?.status === "reopened" ? "Reopened" : TONES[tone]}` : TONES[tone]),
+      result.state === "fails" && button("Ask about this", () => document.querySelector("#ask-open").click(), { class: "ask-this" })),
     h("ol", { class: "steps" }, STEPS.map((name, index) => h("li", { "data-done": index < due || problem?.status === "resolved" }, h("button", { type: "button", disabled: index > due, "aria-current": index === step ? "step" : null, onclick: () => { ui.step = index; refresh(); } }, h("span", { "aria-hidden": "true" }, index < due || problem?.status === "resolved" ? "✓" : String(index + 1)), name)))),
     h("div", { class: "pane" }, view));
   if (!same) place.querySelector("h1").focus({ preventScroll: true });
@@ -64,6 +65,7 @@ function choose({ session, company, rule, result, item, problem }) {
   const quote = picked.quoteId && problem.quotes[picked.id];
   return [
     failed && h("p", { class: "warning" }, `${failed.what}. ${failed.text}`),
+    quote && exchange({ company, item, supplier, quote, by: problem.history.findLast(({ what }) => what === "Supplier quoted").by }),
     chart({ company, item, result, response: picked }),
     h("div", { class: "options", role: "radiogroup", "aria-label": "Fixes" }, responses.map((response) => h("label", { class: "option", "data-response": response.id, "data-risk": response.risk[0], "data-fits": fitsLimits(response) },
       h("input", { type: "radio", name: "response", value: response.id, checked: response === picked, onchange: () => { ui.picked = response.id; refresh(); document.querySelector(`[data-response="${response.id}"] input`)?.focus(); } }),
@@ -72,12 +74,17 @@ function choose({ session, company, rule, result, item, problem }) {
       h("span", { class: "time" }, duration(response.days)),
       h("span", { class: "risk" }, h("b", {}, `${response.risk[0][0].toUpperCase()}${response.risk[0].slice(1)} risk`), h("small", {}, response.risk[1])),
       !fitsLimits(response) && h("span", { class: "over" }, limitText(response))))),
-    quote && h("p", { class: "quoted" }, `${problem.history.findLast(({ what }) => what === "Supplier quoted").by} quoted ${money(company, quote.total)} (${quote.quoteId}), good until ${new Date(quote.validUntil).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}. Nothing was ordered.`),
     h("div", { class: "actions" },
       button("Take this to countersign", () => { ui.picked = null; act({ do: "propose", rule, response: picked.id }); }, { class: "primary", disabled: !fitsLimits(picked) }),
       request && button(quote ? "Ask for a new price" : `Ask ${supplier.name} for its price`, (event) => getQuote({ item, request, rule, response: picked, trigger: event.currentTarget }), { id: "get-quote" })),
   ];
 }
+
+/** What the two websites said to each other. */
+const exchange = ({ company, item, supplier, quote, by }) => h("div", { class: "quoted" }, h("h3", {}, "Two websites just talked"),
+  h("dl", {}, h("dt", {}, "Countersign asked"), h("dd", {}, `A price for ${quote.quantity} ${item.unit} (${quote.sku}), ${quote.deliveryType} delivery`),
+    h("dt", {}, `${by} answered`), h("dd", {}, `${money(company, quote.total)}, in ${duration(quote.leadTimeDays)}. Quote ${quote.quoteId}, good until ${realTime(quote.validUntil)}`)),
+  h("p", { class: "small" }, "Nothing was ordered, and nothing else about this company was sent. ", supplier && h("a", { href: supplier.link, target: "_blank", rel: "noopener" }, `Visit ${supplier.name}`)));
 
 async function getQuote({ item, request, rule, response, trigger }) {
   const words = trigger.textContent;
@@ -123,7 +130,7 @@ const stamp = (words, by) => h("p", { class: "stamp", role: "status" }, h("stron
 
 function doIt({ session, company, rule, result, problem }) {
   const { approval, assigned } = problem;
-  const signed = h("div", { class: "slip signed" }, h("p", { class: "small" }, `Approval ${approval.number}`), h("h2", {}, approval.response.label), h("p", {}, `${costText(company, approval.response)}. Countersigned by ${approval.name}, ${approval.role}, on ${realTime(approval.device)}.`), stamp("Countersigned", `${approval.name}, ${approval.role}`));
+  const signed = h("div", { class: "slip signed" }, h("p", { class: "small" }, `Approval ${approval.number}`), h("h2", {}, approval.response.label), h("p", {}, `${costText(company, approval.response)}. Countersigned by ${approval.name}, ${approval.role}, on ${when(session.stamp(approval.at))}, by the sample's clock.`), stamp("Countersigned", `${approval.name}, ${approval.role}`));
   if (!assigned) {
     return [signed, h("form", { "data-step": "assign", onsubmit: (event) => { event.preventDefault(); act({ do: "assign", rule, department: valuesOf(event.target).department }); } },
       h("h2", {}, "Who will do it?"),

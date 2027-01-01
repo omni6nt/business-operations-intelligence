@@ -89,7 +89,7 @@ body[data-view="start"] .ask { margin-left: auto; }
 /* Start */
 #start { inset: 0; display: grid; align-content: center; justify-items: center; gap: 18px; padding: 20px 32px 28px; overflow: auto; background: var(--ink); color: #fff; text-align: center; }
 #start h1 { max-width: 17ch; font-size: clamp(36px, 5.4vw, 74px); font-weight: 880; font-stretch: 122%; line-height: 1; letter-spacing: -.03em; }
-#start > p { max-width: 62ch; font-size: clamp(16px, 1.5vw, 19px); }
+#start > p { max-width: 62ch; text-wrap: balance; font-size: clamp(16px, 1.5vw, 19px); }
 #start .aside { font-size: 15px; }
 #choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; width: min(1120px, 100%); margin: 10px 0 2px; }
 .choice { display: grid; justify-items: start; gap: 1px; min-width: 0; padding: 10px 18px 16px; border: 0; border-radius: 10px; background: var(--desk); color: var(--ink); font-weight: 500; text-align: left; transition: transform .18s, background .18s; }
@@ -107,6 +107,7 @@ body[data-view="start"] .ask { margin-left: auto; }
 .docket:hover { transform: translateX(-6px); }
 .docket:focus-visible { outline-offset: -4px; }
 .docket strong { font-size: 20px; line-height: 1.2; }
+.docket .first { justify-self: start; margin-bottom: 4px; padding: 2px 9px; border-radius: 4px; background: var(--ink); color: #fff; font-size: 14px; font-weight: 700; }
 .docket .from { font-size: 14px; }
 .docket .tone { margin-top: 6px; font-weight: 750; font-size: 14px; }
 .docket[data-tone="trouble"] { --paper: var(--pink); }
@@ -157,7 +158,11 @@ body[data-view="start"] .ask { margin-left: auto; }
 .facts dt { color: var(--ink-soft); font-size: 14px; }
 .facts dd { font-size: 19px; font-weight: 750; }
 .warning { padding: 12px 16px; background: var(--pink-wash); border-left: 6px solid #ef6f8f; }
-.quoted { padding: 12px 16px; background: var(--green-wash); border-left: 6px solid #63bd8b; }
+.quoted { display: grid; gap: 6px; padding: 12px 16px; background: var(--green-wash); border-left: 6px solid #63bd8b; }
+.quoted dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 18px; }
+.quoted dt { color: var(--ink-soft); }
+.quoted dd { font-weight: 650; }
+.ask-this { min-height: 36px; margin-left: auto; padding: 6px 14px; border-color: #d9b93f; background: var(--yellow); font-size: 15px; }
 .options { display: grid; }
 .option { display: grid; grid-template-columns: 20px minmax(0, 1fr) 124px 82px 168px; align-items: start; gap: 4px 16px; padding: 12px 14px; border-top: 1px solid var(--rule); cursor: pointer; }
 .option:last-child { border-bottom: 1px solid var(--rule); }
@@ -260,6 +265,7 @@ aside .setting { grid-template-columns: 1fr 138px 40px; }
 .answer:not(:empty) { display: grid; gap: 6px; padding: 12px 14px; background: var(--wash); border-left: 5px solid var(--ink); }
 #assistant { display: flex; flex: 1; flex-direction: column; min-height: 420px; }
 #assistant-status { padding: 12px 22px 6px; font-size: 14px; color: var(--ink-soft); }
+#samples { padding: 4px 22px 12px; }
 #agent-app { --ns-primary: #1c2a78; --ns-accent: #1c2a78; --ns-fg: #1c2a78; --ns-muted: #4c5891; --ns-border: #c6cfec; --ns-bg: #fff; --ns-panelbg: #fff; --ns-msgbg: #f1f4fd; --ns-font: Archivo, system-ui, sans-serif; display: flex; flex: 1; flex-direction: column; min-height: 0; }
 #agent-app [data-ns-slot="header"] { display: none; }
 #agent-app [data-ns-slot="chat"] { flex: 1; min-height: 340px; }
@@ -303,7 +309,8 @@ aside .setting { grid-template-columns: 1fr 138px 40px; }
   .facts { grid-template-columns: 1fr 1fr; }
   .option { grid-template-columns: 20px minmax(0, 1fr) auto; padding-inline: 8px; } .option .time { grid-column: 3; text-align: right; } .option .cost { grid-column: 3; text-align: right; } .option .what { grid-row: span 2; } .option :is(.risk, .over) { grid-column: 2 / -1; }
   .stamp { top: auto; bottom: 14px; right: 12px; } .signed .stamp { display: none; } .proven .stamp { position: static; justify-self: start; }
-  .pair { grid-template-columns: 1fr; }
+  .pair, .quoted dl { grid-template-columns: 1fr; }
+  .quoted dd { margin-bottom: 6px; }
   #sheet > header { padding: 14px 16px 10px; } #sheet > header > button { margin-left: 0; }
   .columns { display: block; overflow: auto; } .columns > * { overflow: visible; padding-inline: 16px; } .columns > aside { border-left: 0; padding-inline: 16px; }
   .book { overflow-x: auto; } .book table { min-width: 620px; } .timeline { padding-inline: 16px; }

@@ -22,7 +22,8 @@ const PUBLIC_FILES = ["agent-manifest\\.json", "links\\.json", "agent-mcp\\.json
 // A cruse block would let a model draw forms in the chat. It stays off.
 const EXPECTED_WARNING = 'WARNING: No "cruse" block. The render_cruse tool and generative UI context will be off.';
 
-export async function buildSites({ out = path.join(ROOT, "dist"), origins } = {}) {
+/** @param funded whether this site pays for the AI chat. Without it, visitors may connect their own. */
+export async function buildSites({ out = path.join(ROOT, "dist"), origins, funded = true } = {}) {
   const map = origins ?? JSON.parse(await readFile(path.join(SITES, "origins.json"), "utf8"));
   for (const site of ["buyer", "supplier"]) {
     if (!map[site] || new URL(map[site]).origin !== map[site]) {
@@ -53,10 +54,10 @@ export async function buildSites({ out = path.join(ROOT, "dist"), origins } = {}
   await cp(path.join(SITES, "buyer/fonts"), path.join(buyer, "fonts"), { recursive: true });
   const suppliers = [{ id: "harbour_wholesale", name: "Harbour Wholesale", link: `${map.supplier}/`, network: `${map.supplier}/harbour_wholesale` }];
   await writeFile(path.join(buyer, "config.js"),
-    `// Written by scripts/build-sites.mjs. Do not edit.\nexport const SUPPLIERS = Object.freeze(${JSON.stringify(suppliers, null, 2)});\nexport const COMPANIES = Object.freeze(${JSON.stringify(companies, null, 2)});\n`);
+    `// Written by scripts/build-sites.mjs. Do not edit.\nexport const SUPPLIERS = Object.freeze(${JSON.stringify(suppliers, null, 2)});\nexport const COMPANIES = Object.freeze(${JSON.stringify(companies, null, 2)});\nexport const SITE_PAYS_FOR_AI = ${funded};\n`);
   await buildNetwork("buyer", buyer, values, {
     network: "countersign", brand: "Countersign (demo)", frontMan: "floor_lead",
-    peers: [map.supplier], actions: ["read_floor", "read_problem", "compare_fixes", "show_problem", "use_quote"], payer: map.buyer,
+    peers: [map.supplier], actions: ["read_floor", "read_problem", "compare_fixes", "show_problem", "use_quote"], payer: map.buyer, funded,
     theme: { primary: "#1c2a78" },
   });
 
@@ -66,12 +67,12 @@ export async function buildSites({ out = path.join(ROOT, "dist"), origins } = {}
   const naira = (value) => `₦${value.toLocaleString("en-NG")}`;
   values.products = Object.entries(PRODUCTS).map(([sku, { name, unit, bulk, deliveries }]) => `<article data-sku="${sku}"><h3>${name}</h3><p class="code">${sku}</p><table><thead><tr><th scope="col">Delivery</th><th scope="col">Each</th><th scope="col">Fee</th><th scope="col">Arrives</th></tr></thead><tbody>${Object.values(deliveries).map((terms) => `<tr><th scope="row">${terms.name}</th><td>${naira(terms.unitPrice)}</td><td>${naira(terms.deliveryFee)}</td><td>${terms.leadTimeDays} ${terms.leadTimeDays === 1 ? "day" : "days"}</td></tr>`).join("")}</tbody></table><p>From ${bulk.from} ${unit}: ${naira(bulk.unitPrice)} each.</p></article>`).join("");
   await addFiles("supplier", supplier, [
-    "index.html", "styles.css", "supplier.js", "assistant.js", "site-actions.js", "quote-action.js",
+    "index.html", "styles.css", "supplier.js", "warehouse.js", "check-with-countersign.js", "assistant.js", "site-actions.js", "quote-action.js",
     "bridge/bridge-actions.js", "lib/quote.js", "lib/pricing.js", "api/quote.js", "package.json",
   ], values);
   await buildNetwork("supplier", supplier, values, {
-    network: "harbour_wholesale", brand: "Harbour Wholesale (demo supplier)", frontMan: "quotation_agent", payer: map.buyer,
-    peers: [], actions: ["get_quote"],
+    network: "harbour_wholesale", brand: "Harbour Wholesale (demo supplier)", frontMan: "quotation_agent", payer: map.buyer, funded,
+    peers: [], frames: [map.buyer], actions: ["get_quote"],
   });
   return { out, origins: map };
 }
@@ -97,7 +98,7 @@ async function render(from, to, values) {
 
 const writeJson = (file, value) => writeFile(file, `${JSON.stringify(value, null, 2)}\n`);
 
-async function buildNetwork(site, dir, values, { network, brand, frontMan, peers, actions, theme, payer }) {
+async function buildNetwork(site, dir, values, { network, brand, frontMan, peers, frames = peers, actions, theme, payer, funded }) {
   const hocon = path.join(dir, `${network}.hocon`);
   const manifest = path.join(dir, "agent-manifest.json");
   await render(path.join(SITES, site, "network.hocon"), hocon, values);
@@ -108,12 +109,12 @@ async function buildNetwork(site, dir, values, { network, brand, frontMan, peers
     brand,
     ...(theme ? { theme } : {}),
     networks: [{ name: network, front_man: frontMan, hocon: `./${network}.network.json`, description, sample_queries }],
-    // The buyer's site pays for the chat on both sites. A visitor may still use their own key.
-    llm_router: { base_url: `${payer}/api/ai/v1`, publisher_funded: true, mock: false, byok_router: ROUTER },
+    // The buyer's site pays for the chat on both sites, when it has credit. A visitor may always use their own.
+    llm_router: funded ? { base_url: `${payer}/api/ai/v1`, publisher_funded: true, mock: false, byok_router: ROUTER } : { base_url: ROUTER, publisher_funded: false, mock: false, byok_router: ROUTER },
     allowed_peers: peers,
     peer_policy: {
       mode: "closed", deny_origins: [],
-      note: peers.length ? "Calls only the sites in allowed_peers, after the visitor agrees each time." : "Calls no other site.",
+      note: peers.length ? "Calls only the sites in allowed_peers, after the visitor agrees each time." : "Its agents call no other site.",
     },
     agent_mcp: {
       protocol: "nsdeploy-agent-mcp/v1", network, front_man: frontMan, available: false,
@@ -134,7 +135,7 @@ async function buildNetwork(site, dir, values, { network, brand, frontMan, peers
   const open = [{ key: "Access-Control-Allow-Origin", value: "*" }];
   const pageHeaders = [
     // A visitor may use their own AI provider, so connections are limited to HTTPS, not to one host.
-    { key: "Content-Security-Policy", value: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https: ${[payer, ...peers].join(" ")}; frame-src ${["'self'", ...peers].join(" ")}; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'` },
+    { key: "Content-Security-Policy", value: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https: ${[payer, ...peers].join(" ")}; frame-src ${["'self'", ...frames].join(" ")}; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'` },
     { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" }, { key: "X-Content-Type-Options", value: "nosniff" },
   ];
   await writeJson(path.join(dir, "vercel.json"), {

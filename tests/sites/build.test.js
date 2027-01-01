@@ -76,6 +76,18 @@ describe("built sites", () => {
     }
   });
 
+  test("without AI credit, both sites ask for the visitor's own account and never name the site's router", async () => {
+    const folder = await mkdtemp(path.join(tmpdir(), "business-ops-own-ai-"));
+    try {
+      await buildSites({ out: folder, funded: false });
+      for (const site of ["buyer", "supplier"]) {
+        const { llm_router: router } = JSON.parse(await readFile(path.join(folder, site, "agent-manifest.json"), "utf8"));
+        assert.deepEqual(router, { base_url: "https://api.otari.ai/api/v1", publisher_funded: false, mock: false, byok_router: "https://api.otari.ai/api/v1" });
+      }
+      assert.match(await readFile(path.join(folder, "buyer/config.js"), "utf8"), /SITE_PAYS_FOR_AI = false/);
+    } finally { await rm(folder, { recursive: true, force: true }); }
+  });
+
   test("no agent has a tool that chooses, approves, assigns, records or closes", async () => {
     const { tools } = await json("buyer/countersign.network.json");
     const toolsOf = Object.fromEntries(tools.filter((agent) => agent.instructions).map((agent) => [agent.name, agent.tools]));

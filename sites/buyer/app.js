@@ -74,7 +74,7 @@ export function refresh({ keepView = false } = {}) {
 function drawFloor() {
   const { session } = app;
   floor.draw({ company: session.company, floor: app.plan, results: session.detect().results, problemOf });
-  $("#clock").textContent = when(session.stamp(session.now));
+  $("#clock").textContent = `Sample day: ${when(session.stamp(session.now))}`;
   $("#clock").title = "The sample's own clock. It moves when records are added.";
 }
 
@@ -109,12 +109,15 @@ function dockets() {
   const needs = [...findings, ...open];
   return { needs, rest: results.filter((result) => !needs.includes(result)) };
 }
+/** For a first visit: the first problem that another company's website can help with. */
+const firstToTry = () => (app.session.problems.length ? null : app.session.detect().findings.find(({ rule }) => itemOf(rule).supplier)?.rule);
 function docket(result) {
   const { company } = app.session;
   const item = itemOf(result.rule);
   const problem = problemOf(result.rule);
   const tone = toneOf(result, problem);
   return h("a", { class: "docket", href: `#problem/${result.rule}`, "data-rule": result.rule, "data-tone": tone, "data-state": result.state },
+    result.rule === firstToTry() && h("span", { class: "first" }, "New here? Start with this one"),
     h("span", { class: "from" }, company.departments.find(({ id }) => id === result.department).name), h("strong", {}, item.name), h("span", { class: "said" }, brief(company, item, result)),
     h("span", { class: "tone" }, tone === "trouble" && result.label === "suspected" ? "Suspected. Needs you" : problem?.status === "reopened" ? "Reopened. Needs you" : TONES[tone]));
 }
@@ -133,7 +136,7 @@ function drawDockets() {
 async function walk() {
   walking = true;
   const list = h("div", { class: "list" });
-  $("#dockets").replaceChildren(h("h1", {}, "The agents are on their round"), list, button("Skip", () => { floor.stop(); walking = false; if (route().view === "floor") drawDockets(); }, { class: "quiet" }));
+  $("#dockets").replaceChildren(h("h1", {}, "The agents are on their round"), h("p", { class: "small" }, "Each check is a fixed rule, run on the records. No AI, so it never guesses."), list, button("Skip", () => { floor.stop(); walking = false; if (route().view === "floor") drawDockets(); }, { class: "quiet" }));
   await floor.look(null);
   const finished = await floor.walk((result) => { if (result.state !== "passes") list.append(docket(result)); });
   if (!finished && !walking) return;

@@ -16,12 +16,13 @@ npm run check:live -- https://your-countersign.vercel.app https://your-supplier.
 
 ## Turning on the AI chat
 
-Visitors never need a key. The site pays, through `api/ai/v1/chat/completions`, with a fixed model, a fixed answer length and a limit per visitor. It uses the first of these that it finds:
+Everything except the free conversation works with no AI. For that, there are two setups, and `npm run deploy` picks one each time:
 
-1. `OTARI_API_KEY`. Set it with `npm run deploy -- --with-key`.
-2. `AI_GATEWAY_API_KEY`.
-3. The project's own Vercel identity, which needs no key. Vercel gives each account some free AI credit, and may ask for a card to check who you are. Do not buy credit, so that the free amount stays the most it can ever spend.
+| Your Countersign project on Vercel has | The chat |
+|---|---|
+| `OTARI_API_KEY` or `AI_GATEWAY_API_KEY` | The site pays. Visitors need nothing |
+| Neither | Visitors can connect their own AI account in the chat's settings |
 
-Without any of them the chat says it is resting. Everything else, including the quick answers and the supplier's price, still works.
+To pay for it with an Otari key, run `npm run deploy -- --with-key`. Vercel asks for the key and keeps it in your project. It is never written to this folder.
 
-The limit per visitor lives in one server instance, so it slows abuse rather than stopping it. The real cap is the credit on the account.
+The site pays through `api/ai/v1/chat/completions`, with a fixed model, a fixed answer length and a limit per visitor. That limit lives in one server instance, so it slows abuse rather than stopping it. The real cap is the credit on the account.

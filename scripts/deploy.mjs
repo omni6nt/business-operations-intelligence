@@ -45,7 +45,13 @@ try {
     origins[site] = `https://${own}`;
   }
   console.log(`\nCountersign:       ${origins.buyer}\nHarbour Wholesale: ${origins.supplier}\n`);
-  await buildSites({ out, origins });
+  // Promise a chat that the site pays for only when there is a key to pay with.
+  // If Vercel will not say, assume there is none: the chat then asks for the visitor's own account.
+  const listed = vercel(["api", `/v9/projects/${PROJECTS.buyer}/env`, "--raw"], { allowFailure: true });
+  const { envs = [] } = listed.ok ? JSON.parse(listed.text || "{}") : {};
+  const funded = process.argv.includes("--with-key") || envs.some(({ key }) => ["OTARI_API_KEY", "AI_GATEWAY_API_KEY"].includes(key));
+  console.log(funded ? "AI chat: paid for by this site.\n" : "AI chat: visitors can connect their own AI account. Everything else needs no AI. To pay for it yourself, add --with-key.\n");
+  await buildSites({ out, origins, funded });
 
   for (const [site, project] of Object.entries(PROJECTS)) {
     const folder = path.join(out, site);

@@ -57,3 +57,5 @@ A file with anything wrong is refused with the reasons, and nothing is half load
 ## From another agentic site
 
 The same engine is shared as the action `check_operations` on Countersign's bridge. Any site may call it. Send `company` and `records` (this file's `entries`) as JSON text, and `now`. It returns each rule's result, its reason and the ids of the records behind it. It runs in the visitor's browser and stores nothing.
+
+[`sites/supplier/check-with-countersign.js`](../sites/supplier/check-with-countersign.js) is a working client to copy, and [`sites/supplier/warehouse.js`](../sites/supplier/warehouse.js) is a complete example with its own company and records.

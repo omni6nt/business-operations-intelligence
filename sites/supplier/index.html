@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="./styles.css">
   <link rel="agent-manifest" href="./agent-manifest.json">
   <script type="module" src="./supplier.js"></script>
+  <script type="module" src="./warehouse.js"></script>
   <script type="module" src="./assistant.js"></script>
 </head>
 <body>
@@ -32,6 +33,14 @@
     <section class="sent">
       <h2>What a buyer sends</h2>
       <p>A product code, a quantity and a delivery type. Never its cash, its limits or its records. The same prices answer this form, <code>POST /api/quote</code> and the agent action <code>get_quote</code>.</p>
+    </section>
+    <section id="warehouse" aria-labelledby="warehouse-heading">
+      <h2 id="warehouse-heading">Our own stock, checked by someone else's website</h2>
+      <p>Harbour Wholesale has no checking tool. <a href="{{origin_buyer}}/">Countersign</a> shares one with every agentic site, so this page can use it. Press the button to send Countersign the records below and this company's stock rules. The check runs in your browser, uses no AI and stores nothing.</p>
+      <div class="desk">
+        <div class="paper"><table><thead><tr><th scope="col">When</th><th scope="col">What</th><th scope="col">Record</th><th scope="col">How many</th></tr></thead><tbody></tbody></table></div>
+        <div><button type="button">Ask Countersign to check our stock</button><div role="status"></div></div>
+      </div>
     </section>
     <section class="assistant" aria-labelledby="assistant-heading">
       <h2 id="assistant-heading">Ask Harbour Wholesale</h2>

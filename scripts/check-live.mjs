@@ -27,7 +27,9 @@ export async function checkLive({ buyer, supplier }, { fetchImpl = fetch, log = 
     return (await answer.json()).ok && answer.headers.get("access-control-allow-origin") === buyer ? null : `it answered ${answer.status}`;
   });
   await check("The supplier refuses other sites", async () => { const { status } = await get(`${supplier}/api/quote`, { method: "POST", headers: { origin: "https://example.com", "content-type": "application/json" }, body: "{}" }); return status === 403 ? null : `it answered ${status}`; });
-  await check("The AI chat answers with no key", async () => {
+  const { llm_router: router } = await get(`${buyer}/agent-manifest.json`).then((answer) => answer.json()).catch(() => ({}));
+  if (router && !router.publisher_funded) log("NOTE    The AI chat asks visitors to connect their own AI account. Everything else works without it.");
+  else await check("The AI chat answers with no key", async () => {
     const answer = await get(`${buyer}/api/ai/v1/chat/completions`, { method: "POST", headers: { origin: buyer, "content-type": "application/json" }, body: JSON.stringify({ messages: [{ role: "user", content: "Say the word ready." }] }) });
     const text = await answer.text();
     return answer.ok && /"content"/.test(text) ? null : `${text.slice(0, 200) || answer.status}. Everything else works without it. See "Turning on the AI chat" in docs/deploying.md`;
