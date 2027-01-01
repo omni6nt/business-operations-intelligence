@@ -1,7 +1,7 @@
 // The function that pays for visitors' AI.
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { answerChat, provider, resetLimits } from "../../sites/buyer/lib-ai-router.js";
+import { answerChat, canAnswer, provider, resetLimits } from "../../sites/buyer/lib-ai-router.js";
 
 const SITE = "https://countersign.example";
 const body = { model: "anything/expensive", messages: [{ role: "user", content: "Hello" }], stream: true, max_tokens: 99999, temperature: 2 };
@@ -43,4 +43,19 @@ test("a provider that refuses gives a plain message with none of its details", a
   const { answer } = await call({ reply: { ok: false, status: 402, body: "secret account detail" } });
   assert.equal(answer.status, 502);
   assert.ok(!answer.text.includes("secret"));
+});
+test("an Otari key goes to the region it belongs to", () => {
+  assert.equal(provider({}, { OTARI_API_KEY: "otk_v1_eu_abc" }).url, "https://eu.api.otari.ai/api/v1");
+  assert.equal(provider({}, { OTARI_API_KEY: " otk_v1_abc\n" }).url, "https://api.otari.ai/api/v1");
+  assert.equal(provider({}, { OTARI_API_KEY: " otk_v1_abc\n" }).key, "otk_v1_abc");
+});
+test("the chat only says it is ready when somebody can pay for it", async () => {
+  const identity = { "x-vercel-oidc-token": "c" };
+  const credit = (balance, ok = true) => async () => ({ ok, json: async () => ({ balance }) });
+  assert.equal(await canAnswer({}, {}), false);
+  assert.equal(await canAnswer({}, { OTARI_API_KEY: "otk_v1_a" }), true);
+  assert.equal(await canAnswer(identity, {}, credit("4.20")), true);
+  assert.equal(await canAnswer(identity, {}, credit("0")), false);
+  assert.equal(await canAnswer(identity, {}, credit("5", false)), false);
+  assert.equal(await canAnswer(identity, {}, async () => { throw new Error("offline"); }), false);
 });

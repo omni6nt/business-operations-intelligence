@@ -6,6 +6,7 @@
 // everything else on the site still works.
 const MODEL = "alibaba/qwen3.8-flash";
 const OTARI = "https://api.otari.ai/api/v1";
+const OTARI_EU = "https://eu.api.otari.ai/api/v1";
 const GATEWAY = "https://ai-gateway.vercel.sh/v1";
 const MOST_BYTES = 120_000;
 const MOST_TOKENS = 900;
@@ -30,9 +31,22 @@ export function resetLimits() { calls.clear(); total = 0; windowStart = 0; }
 
 /** Where to send a call, or null when nobody is paying. */
 export function provider(headers, env) {
-  if (env.OTARI_API_KEY) return { url: OTARI, key: env.OTARI_API_KEY };
+  // Otari keeps its regions apart, and a key says which one it belongs to.
+  const otari = env.OTARI_API_KEY?.trim();
+  if (otari) return { url: otari.startsWith("otk_v1_eu_") ? OTARI_EU : OTARI, key: otari };
   const key = env.AI_GATEWAY_API_KEY || headers["x-vercel-oidc-token"] || env.VERCEL_OIDC_TOKEN;
   return key ? { url: GATEWAY, key } : null;
+}
+
+/** Whether the chat can answer now. Vercel gives every project an identity, but it only pays once
+ *  the account has credit, so having one is not enough to promise an answer. */
+export async function canAnswer(headers, env, fetchImpl = fetch) {
+  const paying = provider(headers, env);
+  if (!paying) return false;
+  if (paying.url !== GATEWAY) return true;
+  const reply = await fetchImpl(`${GATEWAY}/credits`, { headers: { authorization: `Bearer ${paying.key}` }, signal: AbortSignal.timeout(5000) }).catch(() => null);
+  const credit = reply?.ok ? await reply.json().catch(() => null) : null;
+  return Number(credit?.balance) > 0;
 }
 
 export async function answerChat({ headers, body, origins, env, now = Date.now(), fetchImpl = fetch }) {
