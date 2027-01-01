@@ -1,36 +1,34 @@
-// What this site's agents can do. All are reads, for this page only: the site shares nothing
-// with other sites. Agents get no cash or budget amounts.
+// What this site's agents can do. They read the same session that the page shows, so they
+// cannot disagree with it. They can open a problem for the reader and hand over a supplier's
+// quote. They cannot choose, approve, assign, record or close anything: no such action exists.
+import { act, app, go } from "./app.js";
 import { SUPPLIERS } from "./config.js";
-import { desk, receiveQuote, showMessage } from "./page.js";
+import { checkAction } from "./check-action.js";
+import { floorFacts, problemFacts, responseFacts } from "./facts.js";
 
 const [SUPPLIER] = SUPPLIERS;
-const QUOTE_FIELD = "supplier_quote";
-const NO_INPUT = { type: "object", properties: {}, additionalProperties: false };
+export const QUOTE_FIELD = "supplier_quote";
+const schema = (properties = {}) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
+const problem = { type: "string", maxLength: 40, description: "The problem's id, from read_floor." };
 
 export function registerActions(actions) {
-  const read = (name, description, execute, extra = {}) => actions.register({
-    name, description, effect: "read", availability: "local-only", inputSchema: NO_INPUT, execute, ...extra,
+  const add = (name, effect, description, inputSchema, execute, more = {}) => actions.register({ name, description, effect, availability: "local-only", inputSchema, execute, ...more });
+  add("read_floor", "read", "List every check on the company that is open now: what is wrong, how sure it is, and which step each problem has reached. Start here. Changes nothing.", schema(), () => floorFacts(app.session));
+  add("read_problem", "read", "Read one problem: the finding, the records behind it, what the records cannot tell, and its history. Changes nothing.", schema({ problem }), ({ problem: rule }) => problemFacts(app.session, rule));
+  add("compare_fixes", "read", "List the possible fixes for one problem, with cost, time, effect, risk, and whether each fits the company's private limits. Changes nothing.", schema({ problem }),
+    ({ problem: rule }) => ({ ...responseFacts(app.session, rule), supplier: { name: SUPPLIER.name, link: SUPPLIER.link } }));
+  add("show_problem", "read", "Open one problem on the reader's screen. Changes no record.", schema({ problem }), ({ problem: rule }) => {
+    if (!app.session.company.rules.some(({ id }) => id === rule)) return { ok: false, reason: "There is no such problem." };
+    go(`problem/${rule}`);
+    return { ok: true, shown: rule };
   });
-  read("read_sales", "Read recent daily sales of the product and their average. Changes nothing.", desk.sales);
-  read("read_stock", "Read current stock, days until it runs out, and the standard delivery time. Changes nothing.", desk.stock);
-  read("compare_orders", "List the possible orders, with estimated cost, delivery time and whether each arrives in time, and the supplier's link. Changes nothing.",
-    () => ({ ...desk.orders(), supplier: { name: SUPPLIER.name, link: SUPPLIER.link } }));
-  read("check_limits", "Check which orders fit the private cash and budget limits, and which one the rules recommend. Gives yes or no, never the amounts. Changes nothing.", desk.limits);
-  read("check_quote", "Check the supplier's quote from this message for one order: whether it is valid, arrives in time and fits the private limits. The quote arrives privately. Shows the result on the page. Places no order.",
-    ({ optionId }, context) => {
-      const quote = context?.slyData?.[QUOTE_FIELD];
-      // The owner's page shows the amounts. The agent gets only this yes or no answer.
-      const result = desk.assessQuote(optionId, quote);
-      if (result.ok) receiveQuote(desk.quoteRequest(optionId), quote, SUPPLIER.name);
-      else showMessage("failed", "No usable quote", `${result.reason} Nothing was ordered.`);
-      return result;
-    }, {
-      inputSchema: {
-        type: "object",
-        properties: { optionId: { type: "string", enum: desk.brief.options.map(({ id }) => id), description: "The order that was quoted." } },
-        required: ["optionId"],
-        additionalProperties: false,
-      },
-      slyData: { reads: [QUOTE_FIELD] },
-    });
+  add("use_quote", "write", "Put the supplier's quote from this message beside the fix it prices, after checking it. The quote arrives privately. It approves and orders nothing.",
+    schema({ problem, fix: { type: "string", maxLength: 80, description: "The fix's id, from compare_fixes." } }), ({ problem: rule, fix }, context) => {
+      if (!app.session.problems.some((entry) => entry.rule === rule && entry.status !== "resolved" && entry.status !== "cleared")) act({ do: "investigate", rule }, { quiet: true });
+      const answer = act({ do: "quote", rule, response: fix, supplier: SUPPLIER.name, quote: context?.slyData?.[QUOTE_FIELD] });
+      if (!answer.ok) return { ok: false, reason: answer.problems.join(" ") };
+      const priced = app.session.responses(rule).find(({ id }) => id === fix);
+      return { ok: true, fitsCompanyLimits: priced.withinCash && priced.withinOrderLimit, suggestedByRules: priced.suggested, effect: priced.effect, ordered: false };
+    }, { slyData: { reads: [QUOTE_FIELD] } });
+  actions.register(checkAction("local-only"));
 }

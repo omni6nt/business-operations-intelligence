@@ -4,12 +4,13 @@ import { readFile } from "node:fs/promises";
 import https from "node:https";
 import path from "node:path";
 
-import { runFunction } from "../../../scripts/local-function.mjs";
+import { findFunction, runFunction } from "../../../scripts/local-function.mjs";
 import { makeCertificate } from "./certificate.js";
 
 export const MODEL_HOST = "api.otari.ai";
+export const SITE_ROUTER = "/api/ai/v1/chat/completions";
 
-const TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json" };
+const TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml" };
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
 
 export class TestWeb {
@@ -71,12 +72,12 @@ export class TestWeb {
     const body = Buffer.concat(chunks).toString();
     this.requests.push({ host, path: pathname, method: request.method, headers: request.headers, url: request.url, body });
 
-    if (host === MODEL_HOST) {
+    // The model plays the provider, whether the site or the visitor is paying.
+    if (host === MODEL_HOST || (this.model && pathname === SITE_ROUTER)) {
       return this.answerAsModel(request, response, pathname, body);
     }
-    if (pathname === "/api/quote" && this.functions?.[host]) {
-      return runFunction(this.functions[host], request, response, body);
-    }
+    const handler = this.sites[host] && !this.overrides.has(`https://${host}${pathname}`) ? await findFunction(this.sites[host], pathname) : null;
+    if (handler) return runFunction(handler, request, response, body);
     if (pathname.endsWith(".woff2") && this.sites[host]) {
       response.writeHead(200, { "content-type": "font/woff2" });
       return response.end(await readFile(path.join(this.sites[host], pathname)));

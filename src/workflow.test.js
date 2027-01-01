@@ -473,5 +473,6 @@ test("the workflow's code names neither company, and no agent can reach it", asy
   for (const sample of Object.values(SAMPLES)) {
     for (const { id, name } of [...sample.company.items, ...sample.company.departments, ...sample.company.rules]) for (const word of [id, name].filter(Boolean)) assert.ok(!new RegExp(`\\b${word.toLowerCase()}\\b`).test(code), word);
   }
-  for (const file of ["site-actions.js", "page.js", "site.js", "network.hocon"]) assert.ok(!/workflow|session\.js|operations-s/.test(await read(`../sites/buyer/${file}`)), file);
+  const agents = (await read("../sites/buyer/site-actions.js")) + (await read("../sites/buyer/network.hocon"));
+  for (const step of ["propose", "approve", "reject", "assign", "action", "check", "stop", "record", "simulate", "setting", "limit"]) assert.ok(!agents.includes(`do: "${step}"`), step);
 });

@@ -3,7 +3,6 @@ import { readdir, readFile } from "node:fs/promises";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { investigateStockout } from "../engine.js";
 import { changeCompany, companyProblems } from "./company.js";
 import { detect } from "./detect.js";
 
@@ -54,13 +53,6 @@ describe("the two companies", () => {
     assert.equal(resultOf(market, "facilities-spending").private.over, 63000);
     assert.deepEqual(resultOf(market, "cold-room-temperature").facts, { values: [4.1, 4.9, 5.6, 6.3], limit: 5, rise: 2.2 });
     assert.equal(resultOf(run(factory), "film-cover").facts.daysCover, 3.6);
-  });
-  test("the shortage rule agrees with the earlier rice engine", async () => {
-    const old = JSON.parse(await readFile(new URL("../../data/sample-supermarket.json", import.meta.url), "utf8"));
-    const before = investigateStockout(old);
-    const { facts } = resultOf(run(supermarket), "rice-cover");
-    assert.deepEqual([facts.onHand, facts.perDay, facts.daysCover, facts.slowestDeliveryDays],
-      [before.currentStock, before.averageDailySales, before.daysUntilStockout, before.standardLeadTimeDays]);
   });
 });
 

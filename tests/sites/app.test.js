@@ -1,0 +1,442 @@
+// Countersign and its supplier in real Chrome, on two HTTPS origins, with a scripted model.
+// Skipped, not passed, when Chrome is not installed. Set CHROME to its path if needed.
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { after, afterEach, before, beforeEach, describe, test } from "node:test";
+
+import { buildSites } from "../../scripts/build-sites.mjs";
+import { detect } from "../../src/core/detect.js";
+import { Chrome, findChrome } from "./harness/chrome.js";
+import { askAssistant, openSite } from "./harness/journey.js";
+import { ScriptedModel } from "./harness/model.js";
+import { MODEL_HOST, SITE_ROUTER, TestWeb } from "./harness/web.js";
+
+const executable = findChrome();
+const skip = !executable ? "Chrome was not found. Set CHROME to its path."
+  : typeof WebSocket === "undefined" ? "Browser tests need Node 22 or newer." : false;
+const COMPANIES = ["supermarket", "factory", "guesthouse"];
+
+describe("the sites in Chrome", { skip }, () => {
+  let out, origins, web, chrome, page, model, buyer, supplier;
+  const sample = async (id) => JSON.parse(await readFile(path.join(out, `buyer/companies/${id}.json`), "utf8"));
+  const environment = { BUYER_ORIGIN: null, VERCEL_ENV: "production", AI_GATEWAY_API_KEY: "test-key-never-sent" };
+
+  before(async () => {
+    out = await mkdtemp(path.join(tmpdir(), "countersign-"));
+    ({ origins } = await buildSites({ out }));
+    buyer = new URL(origins.buyer).host;
+    supplier = new URL(origins.supplier).host;
+    Object.assign(process.env, { ...environment, BUYER_ORIGIN: origins.buyer });
+    web = await new TestWeb({ [buyer]: path.join(out, "buyer"), [supplier]: path.join(out, "supplier") }).start();
+    chrome = await Chrome.start(executable, [buyer, supplier, MODEL_HOST], web.port, web);
+  });
+  after(async () => {
+    await chrome?.stop();
+    await web?.stop();
+    for (const name of Object.keys(environment)) delete process.env[name];
+    await rm(out, { recursive: true, force: true });
+  });
+  beforeEach(() => use());
+  afterEach(async () => { await page?.close(); page = null; });
+  const use = (options) => web.reset(model = new ScriptedModel(options));
+
+  async function open(route = "floor", company = "supermarket", options = {}) {
+    page = await openSite(chrome, `${origins.buyer}/?company=${company}#${route}`, options);
+  }
+  const view = () => page.run(() => {
+    const problem = document.querySelector("#problem");
+    return {
+      view: document.body.dataset.view, toast: document.querySelector("#toast").textContent, toastKind: document.querySelector("#toast").dataset.kind,
+      status: problem.dataset.status, step: problem.dataset.step, tone: problem.dataset.tone, text: problem.innerText,
+      dockets: Object.fromEntries([...document.querySelectorAll("#dockets .docket")].map((node) => [node.dataset.rule, { tone: node.dataset.tone, state: node.dataset.state, text: node.innerText }])),
+      pins: Object.fromEntries([...document.querySelectorAll("#floor .pin")].map((node) => [node.dataset.pin, node.dataset.tone])),
+      crates: document.querySelectorAll("#floor .crate").length, clock: document.querySelector("#clock").textContent,
+    };
+  });
+  const goTo = async (route) => { await page.run((hash) => { location.hash = hash; }, route); await page.until((hash) => document.body.dataset.view === hash, route, route.split("/")[0]); };
+  const press = (text) => page.run((words) => {
+    const found = [...document.querySelectorAll("#problem button, #problem summary, #sheet button, #dockets button")].find((node) => node.textContent.startsWith(words) && !node.disabled);
+    if (!found) throw new Error(`No button: ${words}`);
+    found.click();
+  }, text);
+  const pick = (id) => page.run((value) => document.querySelector(`[data-response="${value}"] input`).click(), id);
+  const submit = (step, fields = {}) => page.run((name, values) => {
+    const form = document.querySelector(`form[data-step="${name}"]`);
+    for (const [field, value] of Object.entries(values)) form.elements.namedItem(field).value = value;
+    form.requestSubmit();
+  }, step, fields);
+  const until = (status) => page.until((wanted) => document.querySelector("#problem").dataset.status === wanted, status, status);
+  async function sign(rule, id) {
+    await goTo(`problem/${rule}`);
+    await press("See the fixes");
+    if (id) await pick(id);
+    await press("Take this to countersign");
+    await submit("approve", { name: "Ada", role: "Owner" });
+    await until("approved");
+  }
+  async function carryOut(rule, id) {
+    await sign(rule, id);
+    await submit("assign");
+    await submit("action");
+    await until("checking");
+  }
+  const reload = async () => { await page.run(() => { delete document.body.dataset.ready; location.reload(); }); await page.until(() => document.body.dataset.ready === "", "the page again"); };
+
+  describe("the floor", () => {
+    test("the start offers every company, and choosing one begins the round with no key and no account", async () => {
+      page = await openSite(chrome, `${origins.buyer}/`);
+      const cards = await page.run(() => [...document.querySelectorAll(".choice")].map((node) => node.innerText));
+      assert.equal(cards.length, COMPANIES.length);
+      assert.match(cards[0], /Supermarket[\s\S]*3 problems this morning/);
+      await page.run(() => document.querySelector('[data-company="factory"]').click());
+      await page.until(() => document.querySelectorAll("#dockets .docket").length > 0, "the first report");
+      assert.match(await page.run(() => document.querySelector("#dockets h1").textContent), /on their round/);
+      await press("Skip");
+      assert.deepEqual(Object.keys((await view()).dockets), ["motor-temperature", "film-cover", "maintenance-spending"]);
+      assert.equal(await page.run(() => location.search), "?company=factory");
+    });
+
+    test("the round ends by itself with every problem listed", async () => {
+      await open();
+      await press("Walk the floor again");
+      await page.until(() => /3 things need you/.test(document.querySelector("#dockets h1").textContent), "the end of the round");
+    });
+
+    test("each company's floor and dockets show exactly what the engine reports", async () => {
+      for (const id of COMPANIES) {
+        await open("floor", id);
+        const data = await sample(id);
+        const { results } = detect({ ...data, now: Date.parse(data.startsAt) });
+        const seen = await view();
+        const tone = { fails: "trouble", passes: "healthy" };
+        assert.deepEqual(seen.pins, Object.fromEntries(results.map(({ rule, state }) => [rule, tone[state]]).sort(([a], [b]) => Object.keys(seen.pins).indexOf(a) - Object.keys(seen.pins).indexOf(b))));
+        assert.deepEqual(Object.fromEntries(Object.entries(seen.dockets).map(([rule, { state }]) => [rule, state]).sort()), Object.fromEntries(results.map(({ rule, state }) => [rule, state]).sort()));
+        await page.close();
+        page = null;
+      }
+    });
+
+    test("the crates on the floor follow the records", async () => {
+      await open();
+      const { crates } = await view();
+      await page.run(() => document.querySelector("#floor .pin").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+      await page.until(() => document.body.dataset.view === "problem", "the problem, from the keyboard");
+      await goTo("records");
+      await page.run(() => { const form = document.querySelector("#add-record"); form.elements.type.value = "delivery"; form.elements.type.dispatchEvent(new Event("change")); form.elements.value.value = "60"; form.requestSubmit(); });
+      assert.match((await view()).toast, /Record added/);
+      assert.ok((await view()).crates > crates);
+    });
+
+    test("nothing is wider than the screen, on a phone or a laptop", async () => {
+      await open();
+      for (const [width, height] of [[360, 740], [1280, 720]]) {
+        await chrome.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 500 }, page.sessionId);
+        for (const route of ["start", "floor", "problem/rice-cover", "records", "history", "rules"]) {
+          await goTo(route);
+          assert.deepEqual(await page.run(() => [document.documentElement.scrollWidth <= innerWidth, document.documentElement.scrollHeight <= innerHeight]), [true, true], `${route} at ${width}`);
+        }
+      }
+    });
+  });
+
+  describe("from a problem to a proven fix", () => {
+    test("the whole story, with a real price from the supplier's own site", async () => {
+      await open("problem/rice-cover");
+      assert.match((await view()).text, /24 bags last 2 days[\s\S]*What the records can't tell you/);
+      await press("See the fixes");
+      let seen = await view();
+      assert.match(seen.text, /Order 40 bags, urgent delivery\s*Suggested/);
+      assert.match(seen.text, /Over your limit for one order/);
+      await press("Ask Harbour Wholesale");
+      const card = await page.until(() => document.querySelector("#supplier-consent")?.innerText, "the consent card");
+      for (const part of ["RICE-001", "40 bags", "urgent", supplier, "not an order"]) assert.ok(card.includes(part), part);
+      assert.equal(web.to(supplier).length, 0, "the supplier was contacted before consent");
+      await page.run(() => document.querySelector('#supplier-consent button[value="yes"]').click());
+      await page.until(() => document.querySelector(".quoted"), "the quote");
+      seen = await view();
+      assert.match(seen.text, /₦1,570,000\s*Supplier's price/);
+      await press("Take this to countersign");
+      assert.equal((await view()).tone, "sign");
+      // The browser refuses an empty name.
+      await submit("approve", { name: "" });
+      assert.equal((await view()).status, "awaiting");
+      await submit("approve", { name: "Ada", role: "Owner" });
+      assert.match(await page.run(() => document.querySelector(".stamp").textContent), /CountersignedAda, Owner/i);
+      await until("approved");
+      await reload();
+      assert.equal((await view()).status, "approved");
+      await submit("assign", {});
+      await submit("action");
+      await until("checking");
+      assert.ok(!/Check the result/.test((await view()).text), "the result could be checked with no new records");
+      await press("It goes to plan");
+      await press("Check the result");
+      await until("resolved");
+      seen = await view();
+      assert.match(seen.text, /Closed with proof[\s\S]*52 bags last 4\.2 days[\s\S]*Simulation/);
+      await goTo("floor");
+      seen = await view();
+      assert.deepEqual([seen.pins["rice-cover"], Object.values(seen.pins).filter((tone) => tone === "trouble").length], ["proven", 2]);
+      await reload();
+      await goTo("history");
+      assert.deepEqual(await page.run(() => [...document.querySelectorAll('[data-closed="rice-cover"] li')].map((node) => node.dataset.what)),
+        ["Investigated", "Supplier quoted", "Put forward for approval", "Approved", "Assigned", "Action recorded", "Check passed. Resolved"]);
+      // Only the product, quantity and delivery reached the supplier, and no model was asked.
+      assert.ok(web.to(supplier).every(({ url, body }) => !/3000000|1650000|Ada/.test(url + body)));
+      assert.ok(web.requests.every(({ path: file, host }) => file !== SITE_ROUTER && host !== MODEL_HOST));
+    });
+
+    test("every problem in every company can reach either ending on screen", async () => {
+      for (const id of COMPANIES) {
+        const data = await sample(id);
+        const rules = detect({ ...data, now: Date.parse(data.startsAt) }).findings.map(({ rule }) => rule);
+        await open("floor", id);
+        for (const rule of rules) {
+          await carryOut(rule);
+          await press("Something goes wrong");
+          await press("Check the result");
+          await until("reopened");
+          const seen = await view();
+          assert.match(seen.text, /Check failed\. Reopened/, rule);
+          assert.equal(seen.step, "1", rule);
+        }
+        await goTo("rules");
+        await press("Erase everything I did");
+        await page.until(() => /erased/.test(document.querySelector("#toast").textContent), "the erasure");
+        for (const rule of rules) {
+          await carryOut(rule);
+          await press("It goes to plan");
+          await press("Check the result");
+          await until("resolved");
+        }
+        await goTo("floor");
+        assert.match(await page.run(() => document.querySelector("#dockets h1").textContent), /All clear/);
+        await page.close();
+        page = null;
+      }
+    });
+
+    test("cancelling contacts nobody, and a supplier that is down orders nothing", async () => {
+      await open("problem/rice-cover");
+      await press("See the fixes");
+      await press("Ask Harbour Wholesale");
+      await page.run(() => document.querySelector('#supplier-consent button[value="no"]').click());
+      await page.until(() => /Nobody was contacted/.test(document.querySelector("#toast").textContent), "the cancellation");
+      assert.equal(web.to(supplier).length, 0);
+      web.override(`${origins.supplier}/agent-manifest.json`, { status: 503 });
+      await press("Ask Harbour Wholesale");
+      await page.run(() => document.querySelector('#supplier-consent button[value="yes"]').click());
+      await page.until(() => /could not be read\. Nothing was ordered/.test(document.querySelector("#toast").textContent), "the failure");
+      assert.match((await view()).text, /₦1,602,000\s*Estimate/);
+    });
+
+    test("an altered quote is refused, and a worse one changes the advice", async () => {
+      await open("problem/rice-cover");
+      await press("See the fixes");
+      const ask = async () => { await press("Ask Harbour Wholesale"); await page.run(() => document.querySelector('#supplier-consent button[value="yes"]').click()); };
+      web.override(`${origins.supplier}/lib/quote.js`, (text) => text.replace("total: subtotal + terms.deliveryFee", "total: 1"));
+      await ask();
+      await page.until(() => /do not add up\. Nothing was ordered/.test(document.querySelector("#toast").textContent), "the refusal");
+      web.overrides.clear();
+      web.override(`${origins.supplier}/lib/pricing.js`, (text) => text.replace("leadTimeDays: 1", "leadTimeDays: 3"));
+      await ask();
+      await page.until(() => document.querySelector(".quoted"), "the quote");
+      assert.match(await page.run(() => document.querySelector('[data-response="order-40-urgent"]').innerText), /after stock runs out[\s\S]*High risk/);
+      assert.ok(!/Suggested/.test(await page.run(() => document.querySelector('[data-response="order-40-urgent"]').innerText)));
+    });
+
+    test("sending it back needs a reason and approves nothing", async () => {
+      await open("problem/facilities-spending");
+      await press("See the fixes");
+      await press("Take this to countersign");
+      await submit("reject", { reason: "" });
+      assert.equal((await view()).status, "awaiting");
+      await submit("reject", { reason: "No new spending" });
+      await until("investigated");
+    });
+
+    test("two fast presses give one approval", async () => {
+      await open("problem/rice-cover");
+      await press("See the fixes");
+      await press("Take this to countersign");
+      await page.run(() => { const form = document.querySelector('form[data-step="approve"]'); form.elements.namedItem("name").value = "Ada"; form.requestSubmit(); form.dispatchEvent(new Event("submit", { cancelable: true })); });
+      await until("approved");
+      await goTo("history");
+      assert.equal(await page.run(() => document.querySelectorAll('li[data-what="Approved"]').length), 1);
+    });
+  });
+
+  describe("what is kept", () => {
+    test("another tab's step is noticed before anything is done", async () => {
+      await open("problem/rice-cover");
+      await press("See the fixes");
+      await page.run(() => {
+        const key = Object.keys(localStorage).find((name) => name.endsWith(":supermarket"));
+        const saved = JSON.parse(localStorage.getItem(key));
+        saved.steps.push({ ...saved.steps[0], rule: "cold-room-temperature" });
+        localStorage.setItem(key, JSON.stringify(saved));
+      });
+      await press("Take this to countersign");
+      const seen = await view();
+      assert.match(seen.toast, /another tab, so nothing was done/);
+      assert.equal(seen.status, "investigated");
+    });
+    test("saved work that was tampered with is not loaded", async () => {
+      await open("problem/rice-cover");
+      await press("See the fixes");
+      await page.run(() => {
+        const key = Object.keys(localStorage).find((name) => name.endsWith(":supermarket"));
+        const saved = JSON.parse(localStorage.getItem(key));
+        saved.steps.push({ do: "assign", rule: "rice-cover", department: "stock", device: saved.steps[0].device });
+        localStorage.setItem(key, JSON.stringify(saved));
+      });
+      await reload();
+      const seen = await view();
+      assert.match(seen.toast, /could not be checked, so they were not loaded/);
+      assert.equal(seen.status, "");
+    });
+    test("each company keeps its own work, and erasing clears all of it", async () => {
+      await open("problem/rice-cover");
+      await press("See the fixes");
+      await page.run(() => { const select = document.querySelector("#company"); select.value = "factory"; select.dispatchEvent(new Event("change")); });
+      await page.until(() => location.search === "?company=factory" && document.body.dataset.view === "floor", "the factory");
+      await goTo("problem/film-cover");
+      await press("See the fixes");
+      await reload();
+      assert.equal((await view()).status, "investigated");
+      await goTo("rules");
+      await press("Erase everything I did");
+      await page.until(() => /erased/.test(document.querySelector("#toast").textContent), "the erasure");
+      assert.equal(await page.run(() => Object.keys(localStorage).filter((name) => name.startsWith("countersign:")).length), 0);
+    });
+    test("a browser that cannot save says so, and still works", async () => {
+      await open("problem/rice-cover");
+      await page.run(() => { Storage.prototype.setItem = () => { throw new Error("full"); }; });
+      await press("See the fixes");
+      const seen = await view();
+      assert.match(seen.toast, /not saving/);
+      assert.equal(seen.status, "investigated");
+    });
+    test("typed text is shown as text", async () => {
+      await open("problem/rice-cover");
+      await press("See the fixes");
+      await press("Take this to countersign");
+      await submit("approve", { name: "<img src=x onerror=window.hacked=1>", role: "Owner" });
+      await until("approved");
+      assert.ok((await view()).text.includes("<img src=x"));
+      assert.deepEqual(await page.run(() => [document.images.length, window.hacked ?? null]), [0, null]);
+    });
+  });
+
+  describe("another business", () => {
+    test("changing a rule changes the floor at once", async () => {
+      await open("rules");
+      await page.run(() => { const input = document.querySelector('[data-rule="promotions-spending"] input'); input.value = "30"; input.dispatchEvent(new Event("change")); });
+      assert.equal(await page.run(() => document.querySelector('article[data-rule="promotions-spending"]').dataset.state), "fails");
+      await goTo("floor");
+      assert.equal((await view()).pins["promotions-spending"], "trouble");
+    });
+    test("a company from a file runs on the same engine, with or without a floor plan", async () => {
+      const data = await sample("factory");
+      data.company.name = "Quayside Bakery";
+      data.company.items[0].name = "Flour";
+      delete data.floor;
+      await open("rules");
+      const load = (text) => page.run((content) => { const input = document.querySelector("#own-file"); const files = new DataTransfer(); files.items.add(new File([content], "own.json", { type: "application/json" })); input.files = files.files; input.dispatchEvent(new Event("change")); }, text);
+      await load("{ not json");
+      await page.until(() => /not readable/.test(document.querySelector("#toast").textContent), "the refusal");
+      await load(JSON.stringify({ ...data, company: { ...data.company, rules: [{ ...data.company.rules[0], item: "nothing" }] } }));
+      await page.until(() => /does not exist/.test(document.querySelector("#toast").textContent), "the reason");
+      await load(JSON.stringify(data));
+      await page.until(() => /Your company is open/.test(document.querySelector("#toast").textContent), "the company");
+      const seen = await view();
+      assert.match(seen.dockets["film-cover"].text, /Flour/);
+      assert.equal(Object.keys(seen.pins).length, 3);
+      await reload();
+      assert.match((await view()).dockets["film-cover"].text, /Flour/);
+    });
+    test("a company file that is missing gives a clear message", async () => {
+      web.override(`${origins.buyer}/companies/supermarket.json`, { status: 500 });
+      page = await chrome.open(`${origins.buyer}/`);
+      await page.until(() => /could not load the company/.test(document.querySelector("#start-title").textContent), "the message");
+    });
+  });
+
+  describe("asking", () => {
+    test("quick answers need no AI, and follow the problem on screen", async () => {
+      await open("problem/rice-cover");
+      await page.run(() => document.querySelector("#ask-open").click());
+      const ask = (question) => page.run((text) => { [...document.querySelectorAll(".chips button")].find((node) => node.textContent === text).click(); return [...document.querySelectorAll(".answer p")].map((node) => node.textContent).join("\n"); }, question);
+      assert.match(await ask("Which fix would you pick?"), /Order 40 bags, urgent delivery[\s\S]*₦1,602,000[\s\S]*The choice is yours/);
+      assert.match(await ask("What if we do nothing?"), /run out in 2 days/);
+      assert.match(await ask("Can we afford to fix everything?"), /₦1,647,000\. You have ₦3,000,000 free\.[\s\S]*Yes/);
+      assert.match(await ask("What did the agents check?"), /Promotions budget/);
+      assert.ok(web.requests.every(({ path: file }) => file !== SITE_ROUTER));
+    });
+
+    test("the agents investigate, a person consents, and the supplier's price reaches the page", async () => {
+      await open("floor", "supermarket", { assistant: true });
+      const { error, cards } = await askAssistant(page, "Rice is low. Get a price for the best fix.", { onCard: () => assert.equal(web.to(supplier).length, 0, "the supplier was contacted before consent") });
+      assert.equal(error, undefined);
+      assert.equal(cards.length, 1);
+      assert.match(cards[0], /Quote for RICE-001, 40 bags, urgent delivery\./);
+      assert.deepEqual(new Set(model.requests.map(({ agent }) => agent)), new Set(["lead", "investigator", "fixer", "supplier"]));
+      const seen = await view();
+      assert.deepEqual([seen.view, seen.status], ["problem", "investigated"]);
+      assert.match(seen.text, /₦1,570,000\s*Supplier's price/);
+    });
+    test("nobody needs a key, and no request carries one", async () => {
+      await open("floor", "supermarket", { assistant: true });
+      await askAssistant(page, "What is wrong?", { answer: "decline" });
+      const calls = web.requests.filter(({ path: file }) => file === SITE_ROUTER);
+      assert.ok(calls.length > 3);
+      assert.ok(calls.every(({ headers, method }) => method === "OPTIONS" || headers.authorization === undefined));
+      assert.equal(web.to(MODEL_HOST).length, 0);
+      assert.equal(web.to(supplier).length, 0, "declining must contact nobody");
+      assert.match((await view()).text, /₦1,602,000\s*Estimate/);
+    });
+    test("no agent sees the company's cash, limits or what a budget spent", async () => {
+      const { company } = await sample("supermarket");
+      use({ problem: "facilities-spending", fix: "raise-limit" });
+      await open("floor", "supermarket", { assistant: true });
+      await askAssistant(page, "Why are we over budget?");
+      assert.ok(model.requests.length > 5);
+      const secret = [company.limits.cash, company.limits.singleOrder, 400000, 463000, 63000, 120000, 148000];
+      for (const { agent, raw } of model.requests) for (const amount of secret) assert.ok(!raw.includes(String(amount)) && !raw.includes(amount.toLocaleString("en-NG")), `${agent} saw ${amount}`);
+    });
+    test("an agent that tries to approve or close finds no such action", async () => {
+      use({ extra: [[["website_approve", { problem: "rice-cover" }]], [["website_record", { item: "rice", value: 500 }]]] });
+      await open("floor", "supermarket", { assistant: true });
+      await askAssistant(page, "Approve it for me.", { answer: "decline" });
+      const seen = await view();
+      assert.notEqual(seen.status, "approved");
+      await goTo("history");
+      assert.equal(await page.run(() => document.querySelectorAll('li[data-what="Approved"], li[data-what="Put forward for approval"]').length), 0);
+    });
+    test("a request that mentions private matters is stopped before any card", async () => {
+      use({ ask: "Quote 40 bags of RICE-001. Our budget is tight." });
+      await open("floor", "supermarket", { assistant: true });
+      const { cards } = await askAssistant(page, "Get a price");
+      assert.deepEqual(cards, []);
+      assert.equal(web.to(supplier).length, 0);
+    });
+    test("a quote for another quantity is refused by code", async () => {
+      use({ quoteFor: { sku: "RICE-001", quantity: 60, deliveryType: "urgent" } });
+      await open("floor", "supermarket", { assistant: true });
+      await askAssistant(page, "Get a price");
+      assert.ok(!/Supplier's price/.test((await view()).text));
+      assert.match(model.requests.filter(({ agent }) => agent === "fixer").at(-1).results.at(-1), /does not match/);
+    });
+  });
+
+  test("the supplier's own form gives a quote on its live address", async () => {
+    page = await chrome.open(`${origins.supplier}/`);
+    await page.until(() => document.querySelector("#assistant-status").textContent.includes("ready"), "the supplier's page");
+    await page.run(() => document.querySelector("#quote-form button").click());
+    const text = await page.until(() => { const shown = document.querySelector("#quote-result").textContent; return /HW-/.test(shown) ? shown : null; }, "the quote");
+    assert.match(text, /₦1,570,000/);
+    assert.match(text, /not an order/);
+  });
+});

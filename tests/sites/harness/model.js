@@ -1,26 +1,16 @@
 // Stands in for the model provider. It follows a script, so the tests show what the code
 // guarantees whatever a model says. It does not show how a real model behaves.
-const ROLES = {
-  coordinator: "You coordinate the operations team",
-  sales: "You are the sales department",
-  stock: "You are the stock department",
-  buying: "You are the buying department",
-  money: "You are the money department",
-  supplier: "You are the quotation agent of Harbour Wholesale",
-};
+const ROLES = { lead: "You lead the agents", investigator: "You investigate one problem", fixer: "You compare fixes", supplier: "You are the quotation agent of Harbour Wholesale" };
 
 export class ScriptedModel {
   /**
-   * @param options.optionId The order to get a quote for.
-   * @param options.ask What the buying agent sends to the supplier.
+   * @param options.fix The fix to get a price for.
+   * @param options.ask What the fixer sends to the supplier.
    * @param options.quoteFor What the supplier's agent quotes.
+   * @param options.extra Extra calls that the lead tries first, such as a tool it does not have.
    */
-  constructor({
-    optionId = "urgent-30",
-    ask = "Quote for RICE-001, 30 bags, urgent delivery.",
-    quoteFor = { sku: "RICE-001", quantity: 30, deliveryType: "urgent" },
-  } = {}) {
-    Object.assign(this, { optionId, ask, quoteFor });
+  constructor({ problem = "rice-cover", fix = "order-40-urgent", ask = "Quote for RICE-001, 40 bags, urgent delivery.", quoteFor = { sku: "RICE-001", quantity: 40, deliveryType: "urgent" }, extra = [] } = {}) {
+    Object.assign(this, { problem, fix, ask, quoteFor, extra });
     this.requests = [];
   }
 
@@ -40,15 +30,9 @@ export class ScriptedModel {
   steps(agent) {
     const request = (text) => ({ request: text });
     return {
-      coordinator: [
-        [["sales_agent", request("How fast is rice selling?")], ["stock_agent", request("When does rice run out?")]],
-        [["buying_agent", request(`Get a quote for ${this.optionId}.`)]],
-        [["money_agent", request(`Check the quote for ${this.optionId}.`)]],
-      ],
-      sales: [[["website_read_sales", {}]]],
-      stock: [[["website_read_stock", {}]]],
-      buying: [[["website_compare_orders", {}]], [["harbour_wholesale", request(this.ask)]]],
-      money: [[["website_check_limits", {}]], [["website_check_quote", { optionId: this.optionId }]]],
+      lead: [[["website_read_floor", {}]], ...this.extra, [["investigator", request(`Why is ${this.problem} failing?`)]], [["fixer", request(`Get a price for ${this.fix} of ${this.problem}.`)]], [["website_show_problem", { problem: this.problem }]]],
+      investigator: [[["website_read_problem", { problem: this.problem }]]],
+      fixer: [[["website_compare_fixes", { problem: this.problem }]], [["harbour_wholesale", request(this.ask)]], [["website_use_quote", { problem: this.problem, fix: this.fix }]]],
       supplier: [[["website_get_quote", this.quoteFor]]],
     }[agent] ?? [];
   }

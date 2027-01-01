@@ -3,69 +3,46 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="A fictional independent supplier website for the Business Operations Intelligence demonstration.">
-  <title>Harbour Wholesale — Supplier Portal (Demo)</title>
+  <meta name="description" content="A fictional independent supplier website for the Countersign demonstration.">
+  <title>Harbour Wholesale (demo supplier)</title>
   <link rel="stylesheet" href="./styles.css">
   <link rel="agent-manifest" href="./agent-manifest.json">
   <script type="module" src="./supplier.js"></script>
   <script type="module" src="./assistant.js"></script>
 </head>
 <body>
-  <header class="topbar">
-    <a class="brand" href="./"><span class="brand-mark">H</span><span>Harbour Wholesale</span></a>
-    <span class="status">DEMO SUPPLIER</span>
-  </header>
+  <header class="top"><a class="brand" href="./">Harbour Wholesale</a><p>Demo supplier</p></header>
   <main>
     <section class="hero">
-      <p class="eyebrow">INDEPENDENT SUPPLIER WEBSITE</p>
-      <h1>Wholesale supply,<br><em>without the guesswork.</em></h1>
-      <p class="lede">A separate supplier site that can return a structured quotation to an authorised business website.</p>
-      <div class="demo-notice">Fictional supplier and prices. Demonstration only — no real goods are sold and no order is placed.</div>
+      <h1>Ask for a price. Get one in writing.</h1>
+      <p>Harbour Wholesale is a separate, fictional company. Other businesses' agents can ask this site for a quotation. Nothing here is a real offer, and nobody can place an order.</p>
     </section>
-    <section class="product-card">
-      <div class="product-icon" aria-hidden="true">25<span>kg</span></div>
-      <div class="product-copy">
-        <p class="eyebrow">PRODUCT · RICE-001</p>
-        <h2>Long-grain rice</h2>
-        <p>25 kg bag · Wholesale supply</p>
-      </div>
-    </section>
-    <section class="pricing">
-      <article><span>Standard delivery</span><strong>{{standard_unitPrice}} <small>/ bag</small></strong><p>{{standard_deliveryFee}} delivery, {{standard_leadTimeDays}} day(s)</p></article>
-      <article class="featured"><span>Urgent delivery</span><strong>{{urgent_unitPrice}} <small>/ bag</small></strong><p>{{urgent_deliveryFee}} delivery, {{urgent_leadTimeDays}} day(s)</p></article>
-    </section>
-    <p class="price-note">These prices are synthetic. The unit price is set at a <a href="{{reference_url}}">published December 2026 market average</a>. Delivery fees and times are invented.</p>
-    <section class="quote-panel">
-      <div>
-        <p class="eyebrow">LIVE DEMONSTRATION</p>
-        <h2>Request a sample quote</h2>
-        <p>This form uses the same quote function exposed to the buyer website.</p>
-      </div>
+    <section class="products" aria-label="Products">{{products}}</section>
+    <p class="note">The price of rice is set at a <a href="{{reference_url}}">published December 2026 market average</a>. Every other figure is invented.</p>
+    <section class="desk">
       <form id="quote-form">
-        <label>Quantity (bags)<input name="quantity" type="number" min="1" max="500" value="30" required></label>
-        <label>Delivery speed<select name="deliveryType"><option value="urgent">Urgent, {{urgent_leadTimeDays}} day(s)</option><option value="standard">Standard, {{standard_leadTimeDays}} day(s)</option></select></label>
-        <button type="submit">Generate quotation</button>
+        <h2>Get a quotation</h2>
+        <label>Product<select name="sku"><option value="RICE-001">25 kg bag of rice</option><option value="FILM-002">Roll of packaging film</option></select></label>
+        <label>Quantity<input name="quantity" type="number" min="1" max="500" value="40" required></label>
+        <label>Delivery<select name="deliveryType"></select></label>
+        <button type="submit">Get a quotation</button>
       </form>
-      <div id="quote-result" class="quote-result" aria-live="polite">No quotation requested yet.</div>
+      <div id="quote-result" class="paper" aria-live="polite"><p>Your quotation appears here.</p></div>
     </section>
-    <section class="trust">
-      <h2>A separate business endpoint</h2>
-      <p>The buyer sends only the product SKU, quantity and requested delivery type. Its cash balance, budget, sales history and internal records are not part of the supplier request.</p>
-      <p><strong>Quote endpoint:</strong> <code>POST /api/quote</code></p>
-      <p><strong>What this does not do:</strong> accept an order, reserve stock, collect payment or guarantee delivery.</p>
+    <section class="sent">
+      <h2>What a buyer sends</h2>
+      <p>A product code, a quantity and a delivery type. Never its cash, its limits or its records. The same prices answer this form, <code>POST /api/quote</code> and the agent action <code>get_quote</code>.</p>
     </section>
     <section class="assistant" aria-labelledby="assistant-heading">
       <h2 id="assistant-heading">Ask Harbour Wholesale</h2>
-      <p>The assistant can quote rice. It cannot place orders or take payment. Your messages go to the AI provider you choose in the settings.</p>
       <p id="assistant-status" role="status">Starting the assistant…</p>
       <div id="agent-app">
         <div data-ns-slot="header"></div>
         <div data-ns-slot="chat"></div>
-        <div data-ns-slot="agents"></div>
-        <div data-ns-slot="settings"></div>
+        <details><summary>AI settings and activity</summary><div data-ns-slot="settings"></div><div data-ns-slot="agents"></div></details>
       </div>
     </section>
   </main>
-  <footer>Harbour Wholesale is a fictional supplier created for a software demonstration.</footer>
+  <footer>Harbour Wholesale is a fictional supplier, made for the Countersign demonstration.</footer>
 </body>
 </html>

@@ -1,25 +1,26 @@
 // The supplier's one agent capability. It uses the same createQuote as POST /api/quote, so
 // both give the same prices. It creates no order and takes nothing about the buyer.
-import { createQuote, SUPPLIER } from "./lib/quote.js";
+import { PRODUCTS } from "./lib/pricing.js";
+import { createQuote } from "./lib/quote.js";
 
 /** Private field that carries the exact quote back, beside the text a model writes. */
 export const QUOTE_FIELD = "supplier_quote";
 
 /** @param availability "local-only" for this page, "bridge" for the sites in callerOrigins. */
 export function quoteAction(availability, callerOrigins = []) {
+  const listed = Object.entries(PRODUCTS).map(([sku, { name, deliveries }]) => `${sku} (${name}; delivery ${Object.keys(deliveries).join(" or ")})`).join(", ");
   return {
     name: "get_quote",
-    description:
-      `Calculate a quotation for ${SUPPLIER.productName} (SKU ${SUPPLIER.sku}). A quotation is not an order: it reserves nothing, takes no payment and does not guarantee delivery. Changes nothing.`,
+    description: `Calculate a quotation. Products: ${listed}. A quotation is not an order: it reserves nothing, takes no payment and does not guarantee delivery. Changes nothing.`,
     effect: "read",
     availability,
     callerOrigins,
     inputSchema: {
       type: "object",
       properties: {
-        sku: { type: "string", maxLength: 40, description: `Product code, such as ${SUPPLIER.sku}.` },
-        quantity: { type: "integer", minimum: 1, maximum: 500, description: "Number of bags." },
-        deliveryType: { type: "string", enum: Object.keys(SUPPLIER.pricing) },
+        sku: { type: "string", enum: Object.keys(PRODUCTS), description: "Product code." },
+        quantity: { type: "integer", minimum: 1, maximum: 500, description: "How many." },
+        deliveryType: { type: "string", enum: [...new Set(Object.values(PRODUCTS).flatMap(({ deliveries }) => Object.keys(deliveries)))] },
       },
       required: ["sku", "quantity", "deliveryType"],
       additionalProperties: false,

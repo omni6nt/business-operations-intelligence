@@ -1,0 +1,87 @@
+// What may be said about a company's problems: by the quick answers, and to the AI agents.
+// Everything comes from the session, so nothing here can disagree with the page. Agents never
+// get cash, budget or limit amounts: only whether something fits.
+import { explain } from "./lib/core/respond.js";
+import { isOpen, STATUS } from "./lib/workflow.js";
+import { brief, duration, money } from "./parts.js";
+
+const itemOf = (company, result) => company.items.find(({ id }) => id === result.item);
+const openProblem = (session, rule) => session.problems.find((problem) => problem.rule === rule && isOpen(problem));
+/** A private reason is replaced by one with no amounts. The engine's own reasons for budgets have none. */
+const safe = (result) => result.reason;
+
+export function floorFacts(session) {
+  const { company } = session;
+  const { results } = session.detect();
+  return {
+    company: company.name, demonstration: true, checkedAt: session.stamp(session.now),
+    checks: results.map((result) => ({
+      problem: result.rule, about: itemOf(company, result).name, department: company.departments.find(({ id }) => id === result.department).name,
+      state: { fails: "needs attention", watching: "watching", not_enough_data: "not enough data", passes: "healthy" }[result.state],
+      ...(result.label ? { certainty: result.label } : {}), finding: safe(result), step: openProblem(session, result.rule) ? STATUS[openProblem(session, result.rule).status] : result.state === "fails" ? "Not investigated yet" : null,
+    })),
+  };
+}
+
+export function problemFacts(session, rule) {
+  const { company } = session;
+  const result = session.detect().results.find((entry) => entry.rule === rule);
+  if (!result) return { ok: false, reason: "There is no such check." };
+  const item = itemOf(company, result);
+  const problem = openProblem(session, rule);
+  const isPrivate = Boolean(result.private);
+  return {
+    ok: true, about: item.name, state: result.state, finding: safe(result), ...(result.why ? { whyCertain: result.why } : {}),
+    ...(result.facts ? { cannotTell: explain(company, result).unknown } : {}),
+    evidence: result.evidence.map(({ at, type, value, note, source }) => ({ at, type, ...(isPrivate ? {} : { value }), ...(note ? { note } : {}), source })),
+    step: problem ? STATUS[problem.status] : null, history: (problem?.history ?? []).map(({ what, by }) => (by ? `${what} (${by})` : what)),
+  };
+}
+
+export function responseFacts(session, rule) {
+  const { company } = session;
+  const result = session.detect().results.find((entry) => entry.rule === rule);
+  const item = result && itemOf(company, result);
+  const isPrivate = Boolean(result?.private);
+  const responses = session.responses(rule);
+  if (!responses.length) return { ok: false, reason: "There is nothing to compare: this check does not fail on current records." };
+  return {
+    ok: true, decidedBy: "a person, on the page", ...(item.supplier ? { supplierProductCode: item.supplier.sku } : {}),
+    responses: responses.map(({ id, label, cost, days, effect, risk, withinCash, withinOrderLimit, suggested, quoteId, quantity, delivery }) => ({
+      id, label, ...(isPrivate ? {} : { costNGN: cost }), basis: quoteId ? "supplier's quote" : "estimate", time: duration(days), effect, risk: risk.join(": "),
+      fitsCompanyLimits: withinCash && withinOrderLimit, suggestedByRules: suggested, ...(quantity ? { quantity, delivery } : {}),
+    })),
+  };
+}
+
+/** Answers that need no AI. Each is worked out from the records when it is asked. */
+export function quickQuestions(session, rule) {
+  const { company } = session;
+  const { results, findings } = session.detect();
+  const open = findings.filter((result) => !session.problems.some((problem) => problem.rule === result.rule && problem.approval && isOpen(problem)));
+  const name = (result) => itemOf(company, result).name;
+  const best = (id) => session.responses(id).find(({ suggested }) => suggested);
+  const here = rule && results.find((result) => result.rule === rule);
+  const about = !here || here.state !== "fails" ? [] : [
+    { ask: "Why is this a problem?", answer: () => [here.reason, here.why, `What the records cannot say: ${explain(company, here).unknown}`] },
+    { ask: "Which fix would you pick?", answer: () => {
+      const pick = best(here.rule);
+      return pick ? [`${pick.label}. ${pick.effect}`, `Cost: ${money(company, pick.cost)}. Time: ${duration(pick.days)}. Risk: ${pick.risk.join(", ").toLowerCase()}`, "It is the first one that works and fits your limits. The choice is yours."] : ["None of the responses both works and fits your limits. Change a limit under Rules, or choose one that buys time."];
+    } },
+    { ask: "What if we do nothing?", answer: () => [{
+      stock_shortage: () => `At the current pace, ${itemOf(company, here).name} run out in ${duration(here.facts.daysCover)}. Normal delivery takes ${duration(here.facts.slowestDeliveryDays)}.`,
+      overspending: () => `${itemOf(company, here).name} stays over its limit, and every new bill adds to it.`,
+      rising_reading: () => `Nobody knows the cause yet. The last reading was ${here.facts.values.at(-1)} ${itemOf(company, here).unit}, against a limit of ${here.facts.limit}.`,
+    }[here.type]()] },
+  ];
+  return [...about,
+    { ask: "What needs me first?", answer: () => (open.length ? [`${name(open[0])}. ${brief(company, itemOf(company, open[0]), open[0])}.`, open.length > 1 ? `Then: ${open.slice(1).map(name).join(", ")}.` : "Nothing else is waiting."] : ["Nothing is waiting for you. Every open problem already has an approved response."]) },
+    { ask: "Can we afford to fix everything?", answer: () => {
+      const picks = open.map(({ rule: id }) => best(id)).filter(Boolean);
+      const total = picks.reduce((sum, { cost }) => sum + cost, 0);
+      const left = company.limits.cash - session.committed;
+      return picks.length ? [`${picks.length === 1 ? "The suggested fix costs" : `The ${picks.length} suggested fixes cost`} ${money(company, total)}. You have ${money(company, left)} free${session.committed ? `, after ${money(company, session.committed)} already promised` : ""}.`, total <= left ? "Yes, all of them fit." : "Not all at once."] : ["There is nothing to pay for right now."];
+    } },
+    { ask: "What did the agents check?", answer: () => results.map((result) => `${name(result)}: ${brief(company, itemOf(company, result), result)}.`) },
+  ];
+}

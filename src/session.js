@@ -58,8 +58,8 @@ export class Session {
   detect() {
     return detect({ company: this.#company, entries: this.#entries, now: this.now });
   }
-  /** The records behind some ids, such as those in a problem's history. */
-  records(ids) { return structuredClone(this.#entries.filter(({ id }) => ids.includes(id))); }
+  /** The records behind some ids, such as those in a problem's history. All of them for null. */
+  records(ids) { return structuredClone(this.#entries.filter(({ id }) => ids === null || ids.includes(id))); }
   /** The responses to compare for a rule. None when it does not fail. */
   responses(rule) {
     const problem = this.#problems.find((entry) => entry.rule === rule && isOpen(entry));

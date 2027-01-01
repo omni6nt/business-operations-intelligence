@@ -2,15 +2,17 @@
 // they are checked again when they are read.
 import { Session } from "./lib/session.js";
 
-const PREFIX = "business-operations:session:";
+const PREFIX = "countersign:session:";
+const OWN = "countersign:own-company";
 /** What this page last read or wrote, to notice a change made in another tab. */
 const known = new Map();
 
-const read = (id) => { try { return localStorage.getItem(PREFIX + id); } catch { return null; } };
+const read = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
+const write = (key, text) => { try { localStorage.setItem(key, text); return true; } catch { return false; } };
 
 /** @returns {{ session: Session, problem: string | null }} */
 export function load(id, sample) {
-  const text = read(id);
+  const text = read(PREFIX + id);
   known.set(id, text);
   if (text === null) return { session: new Session(sample), problem: null };
   try {
@@ -19,15 +21,13 @@ export function load(id, sample) {
     return { session: new Session(sample), problem: "The saved records and history could not be checked, so they were not loaded. Your next step replaces them." };
   }
 }
-export const changedElsewhere = (id) => read(id) !== known.get(id);
-
+export const changedElsewhere = (id) => read(PREFIX + id) !== known.get(id);
 /** Returns false when this browser refuses to keep it. */
 export function save(id, session) {
-  try {
-    localStorage.setItem(PREFIX + id, session.save());
-    known.set(id, session.save());
-    return true;
-  } catch { return false; }
+  const text = session.save();
+  if (!write(PREFIX + id, text)) return false;
+  known.set(id, text);
+  return true;
 }
 /** Returns false when this browser refuses to remove it. */
 export function erase(ids) {
@@ -37,3 +37,8 @@ export function erase(ids) {
   } catch { return false; }
 }
 export const isOurs = (key) => key === null || key.startsWith(PREFIX);
+
+/** A company the visitor loaded from a file. It stays in this browser. */
+export const ownCompany = () => { try { return JSON.parse(read(OWN)); } catch { return null; } };
+export const keepOwnCompany = (sample) => write(OWN, JSON.stringify(sample));
+export const forgetOwnCompany = () => { try { localStorage.removeItem(OWN); } catch { /* nothing was kept */ } };

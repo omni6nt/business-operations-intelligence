@@ -1,141 +1,71 @@
-// Two small charts, drawn as SVG with no library. Each has the same facts beside it as text
-// or a table, so nothing depends on seeing or hovering over the chart.
-const NS = "http://www.w3.org/2000/svg";
+// One small chart for each kind of rule. A chosen response is drawn on the same chart, so the
+// reader sees what it would change.
+import { duration, money, plain, s } from "./parts.js";
 
-function svg(tag, attributes = {}, ...children) {
-  const node = document.createElementNS(NS, tag);
-  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
-  node.append(...children);
-  return node;
-}
-const round = (value) => Math.round(value * 100) / 100;
+const [W, H] = [640, 210];
+const text = (x, y, words, attributes = {}) => s("text", { x, y, ...attributes }, words);
+const line = (points, attributes) => s("polyline", { points: points.map((point) => point.map((value) => value.toFixed(1)).join(",")).join(" "), ...attributes });
+const frame = (label, ...children) => s("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img", "aria-label": label }, ...children);
 
-/**
- * Stock over time, as straight lines between points: it falls with sales, stops at zero and
- * jumps when a delivery arrives.
- */
-export function projectStock({ stock, perDay, horizon, arrivalDay = null, quantity = 0 }) {
-  const points = [[0, stock]];
-  const gaps = [];
-  const sellFrom = (day, amount, until) => {
-    const empty = day + amount / perDay;
-    if (empty >= until) return points.push([until, amount - (until - day) * perDay]);
-    points.push([empty, 0], [until, 0]);
-    return gaps.push([empty, until]);
+function stock({ item, result, response }) {
+  const { onHand, perDay, slowestDeliveryDays, minimumDaysCover, daysCover } = result.facts;
+  const arrives = response?.kind === "order" ? response.days : null;
+  const horizon = Math.max(6, Math.ceil(Math.max(slowestDeliveryDays, arrives ?? 0) + 3));
+  const level = (day) => {
+    const before = Math.max(0, onHand - perDay * Math.min(day, arrives ?? day));
+    return arrives === null || day < arrives ? before : Math.max(0, before + response.quantity - perDay * (day - arrives));
   };
-  if (arrivalDay === null || arrivalDay >= horizon) {
-    sellFrom(0, stock, horizon);
-  } else {
-    sellFrom(0, stock, arrivalDay);
-    const after = points.at(-1)[1] + quantity;
-    points.push([arrivalDay, after]);
-    sellFrom(arrivalDay, after, horizon);
-  }
-  return { points: points.map(([day, left]) => [round(day), round(left)]), gaps };
+  const most = Math.max(onHand, arrives === null ? 0 : level(arrives)) * 1.18;
+  const x = (day) => 46 + (day / horizon) * (W - 66);
+  const y = (value) => H - 34 - (value / most) * (H - 62);
+  const days = [...new Set([...Array.from({ length: horizon * 10 + 1 }, (_, index) => index / 10), daysCover ?? 0])].filter((day) => day <= horizon).sort((a, b) => a - b);
+  const course = days.flatMap((day) => (day === arrives ? [[x(day), y(Math.max(0, onHand - perDay * day))], [x(day), y(level(day))]] : [[x(day), y(level(day))]]));
+  const empty = days.filter((day) => level(day) === 0);
+  const gaps = empty.length ? [[empty[0], arrives !== null && empty[0] < arrives ? arrives : horizon]] : [];
+  const ticks = Array.from({ length: horizon + 1 }, (_, day) => day).filter((day) => horizon <= 9 || day % 2 === 0);
+  return frame(`${plain(onHand)} ${item.unit} now. ${arrives === null ? `They run out in ${duration(daysCover)}.` : `With this response, ${response.effect.toLowerCase()}`}`,
+    s("line", { x1: x(0), x2: x(horizon), y1: y(0), y2: y(0), class: "axis" }),
+    ticks.map((day) => text(x(day), H - 14, day === 0 ? "Today" : `Day ${day}`, { "text-anchor": "middle", class: "tick" })),
+    gaps.map(([from, to]) => s("rect", { x: x(from), y: y(0) - 7, width: Math.max(2, x(to) - x(from)), height: 7, class: "bad-area" })),
+    gaps.map(([from, to]) => text((x(from) + x(to)) / 2, y(0) - 14, "Nothing left", { "text-anchor": "middle", class: "bad-text" })),
+    line([...course, [x(horizon), y(0)], [x(0), y(0)]], { class: "area" }), line(course, { class: "course" }),
+    text(x(0) + 8, y(onHand) - 10, `${plain(onHand)} ${item.unit}`, { class: "strong" }),
+    arrives === null ? [s("line", { x1: x(slowestDeliveryDays), x2: x(slowestDeliveryDays), y1: 18, y2: y(0), class: "mark" }), text(x(slowestDeliveryDays) + 8, 30, "Normal delivery arrives", { class: "note" })]
+      : [s("circle", { cx: x(arrives), cy: y(level(arrives)), r: 5, class: "dot" }), text(x(arrives) + 10, y(level(arrives)) + 4, `+${response.quantity} ${item.unit}`, { class: "strong" })],
+    minimumDaysCover ? null : null);
 }
 
-/** Draw stock against days. `arrivals` are { day, label }. `compact` leaves out the words. */
-export function drawStock(box, { projection, horizon, max, arrivals = [], label, compact = false }) {
-  const width = Math.max(200, box.clientWidth || 200);
-  const height = compact ? 84 : width < 560 ? 270 : 300;
-  const pad = compact ? { top: 8, right: 6, bottom: 18, left: 6 } : { top: 58, right: 16, bottom: 44, left: 34 };
-  const x = (day) => pad.left + (day / horizon) * (width - pad.left - pad.right);
-  const y = (left) => height - pad.bottom - (left / max) * (height - pad.top - pad.bottom);
-  const root = svg("svg", { viewBox: `0 0 ${width} ${height}`, width, height, role: "img", "aria-label": label });
-  const floor = y(0);
-
-  for (const [from, to] of projection.gaps) {
-    root.append(svg("rect", { class: "gap", x: x(from), y: pad.top, width: x(to) - x(from), height: floor - pad.top }));
-  }
-  if (!compact) {
-    for (const tick of [max / 2, max]) {
-      root.append(svg("line", { class: "grid", x1: pad.left, x2: width - pad.right, y1: y(tick), y2: y(tick) }));
-      root.append(svg("text", { class: "tick", x: pad.left - 8, y: y(tick) + 4, "text-anchor": "end" }, String(tick)));
-    }
-    root.append(svg("text", { class: "tick", x: pad.left - 8, y: floor + 4, "text-anchor": "end" }, "0"));
-  }
-  root.append(svg("line", { class: "axis", x1: pad.left, x2: width - pad.right, y1: floor, y2: floor }));
-  const step = compact ? Math.ceil(horizon / 3) : 1;
-  for (let day = 0; day <= horizon; day += step) {
-    root.append(svg("text", { class: "tick", x: x(day), y: floor + (compact ? 13 : 20), "text-anchor": day === 0 ? "start" : day === horizon ? "end" : "middle" },
-      compact ? String(day) : day === 0 ? "Today" : width < 560 ? String(day) : `Day ${day}`));
-  }
-  if (!compact) root.append(svg("text", { class: "tick", x: pad.left, y: height - 6 }, "Bags on the shelf, if nothing is ordered"));
-
-  const path = projection.points.map(([day, left], index) => `${index ? "L" : "M"}${round(x(day))} ${round(y(left))}`).join("");
-  root.append(svg("path", { class: "area", d: `${path}L${round(x(projection.points.at(-1)[0]))} ${floor}L${round(x(0))} ${floor}Z` }));
-  root.append(svg("path", { class: "line", d: path }));
-
-  if (!compact) {
-    arrivals.forEach(({ day, label: name }, index) => {
-      // The later label may sit near the right edge, so it is set to the left of its line.
-      const end = index > 0 && day / horizon > 0.6;
-      root.append(svg("line", { class: "arrival", x1: x(day), x2: x(day), y1: pad.top - 8, y2: floor }));
-      const [first, second] = [width < 560 ? name[0] : `${name[0]} delivery`, name[1]];
-      const text = svg("text", { class: "mark", x: x(day) + (end ? 4 : -4), y: 20, "text-anchor": end ? "end" : "start" });
-      text.append(svg("tspan", { x: x(day) + (end ? 4 : -4) }, first), svg("tspan", { x: x(day) + (end ? 4 : -4), dy: 17, class: "sub" }, second));
-      root.append(text);
-    });
-    for (const [from, to] of projection.gaps) {
-      const shown = Math.min(to, arrivals.at(-1)?.day ?? to);
-      root.append(svg("text", { class: "gap-label", x: x((from + shown) / 2), y: y(max * 0.5) + 22, "text-anchor": "middle" }, "Empty shelf"));
-      root.append(svg("circle", { class: "dot", cx: x(from), cy: floor, r: 5 }));
-    }
-    addReadout(root, box, { x, y, pad, width, floor, horizon, points: projection.points });
-  }
-  box.replaceChildren(root);
+function readings({ item, result }) {
+  const { evidence, settings: { limit } } = result;
+  const values = [...evidence].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const all = [...values.map(({ value }) => value), limit];
+  const [low, high] = [Math.min(...all), Math.max(...all)];
+  const pad = Math.max(0.5, (high - low) * 0.35);
+  const x = (index) => 60 + (index / Math.max(1, values.length - 1)) * (W - 130);
+  const y = (value) => H - 38 - ((value - low + pad) / (high - low + pad * 2)) * (H - 60);
+  return frame(`Readings: ${values.map(({ value }) => `${value} ${item.unit}`).join(", ")}. The limit is ${limit} ${item.unit}.`,
+    s("rect", { x: 30, y: 12, width: W - 50, height: Math.max(0, y(limit) - 12), class: "over-zone" }),
+    s("line", { x1: 30, x2: W - 20, y1: y(limit), y2: y(limit), class: "limit" }), text(W - 24, y(limit) - 7, `Limit ${limit} ${item.unit}`, { "text-anchor": "end", class: "bad-text" }),
+    line(values.map(({ value }, index) => [x(index), y(value)]), { class: "course" }),
+    values.map(({ value, at }, index) => [s("circle", { cx: x(index), cy: y(value), r: 5.5, class: value >= limit ? "dot bad" : "dot" }), text(x(index), y(value) + 24, `${value}`, { "text-anchor": "middle", class: "strong" }), text(x(index), H - 8, at.slice(11, 16), { "text-anchor": "middle", class: "tick" })]));
 }
 
-/** Follow the pointer and say how much stock is left at that time. */
-function addReadout(root, box, { x, y, pad, width, floor, horizon, points }) {
-  const line = svg("line", { class: "cursor", y1: pad.top, y2: floor, visibility: "hidden" });
-  const tip = Object.assign(document.createElement("div"), { className: "tip", hidden: true });
-  root.append(line);
-  root.addEventListener("pointermove", (event) => {
-    const at = root.getBoundingClientRect();
-    const day = Math.min(horizon, Math.max(0, Math.round((((event.clientX - at.left) - pad.left) / (width - pad.left - pad.right)) * horizon * 4) / 4));
-    const next = Math.max(1, points.findIndex(([when]) => when >= day));
-    const [[d0, s0], [d1, s1]] = [points[next - 1], points[next]];
-    const left = d1 === d0 ? s1 : s0 + ((day - d0) / (d1 - d0)) * (s1 - s0);
-    line.setAttribute("x1", x(day));
-    line.setAttribute("x2", x(day));
-    line.setAttribute("visibility", "visible");
-    tip.replaceChildren(Object.assign(document.createElement("strong"), { textContent: `${Math.round(left)} bags` }), ` on day ${day}`);
-    tip.hidden = false;
-    tip.style.left = `${Math.min(x(day) + 10, width - 130)}px`;
-    tip.style.top = `${Math.max(pad.top, y(left) - 44)}px`;
-  });
-  root.addEventListener("pointerleave", () => {
-    line.setAttribute("visibility", "hidden");
-    tip.hidden = true;
-  });
-  queueMicrotask(() => box.append(tip));
+function budget({ company, item, result, response }) {
+  const { spent, limit } = result.private;
+  const extra = response?.amount ?? 0;
+  const most = Math.max(spent, limit + extra) * 1.06;
+  const x = (value) => 20 + (value / most) * (W - 40);
+  const over = spent > limit + extra;
+  return frame(`${money(company, spent)} spent. The limit is ${money(company, limit)}${extra ? `, and ${money(company, limit + extra)} with this response` : ""}.`,
+    text(20, 42, `Spent ${money(company, spent)}`, { class: "strong" }),
+    s("rect", { x: x(0), y: 56, width: x(Math.min(spent, limit + extra)) - x(0), height: 40, class: "spent" }),
+    over ? s("rect", { x: x(limit + extra), y: 56, width: x(spent) - x(limit + extra), height: 40, class: "bad-area" }) : null,
+    over ? text(x(spent), 42, `${money(company, spent - limit - extra)} over`, { "text-anchor": "end", class: "bad-text" }) : null,
+    s("rect", { x: x(0), y: 112, width: x(limit) - x(0), height: 22, class: "allowed" }),
+    extra ? s("rect", { x: x(limit), y: 112, width: x(limit + extra) - x(limit), height: 22, class: "gain" }) : null,
+    text(20, 158, `Limit ${money(company, limit)}${extra ? ` + ${money(company, extra)}` : ""}`, { class: "strong" }), text(20, 180, item.name, { class: "tick" }));
 }
 
-/** Units sold each day, with the average as a reference line. */
-export function drawSales(box, { daily, average }) {
-  const width = Math.max(240, box.clientWidth || 240);
-  const height = 150;
-  const pad = { top: 22, right: 8, bottom: 22, left: 8 };
-  const max = Math.max(average, ...daily.map(({ units }) => units));
-  const y = (units) => height - pad.bottom - (units / max) * (height - pad.top - pad.bottom);
-  const slot = (width - pad.left - pad.right) / daily.length;
-  const bar = Math.min(24, slot * 0.55);
-  const root = svg("svg", { viewBox: `0 0 ${width} ${height}`, width, height, role: "img", "aria-label": `Bags sold on each of ${daily.length} days, average ${round(average)}. The table below has every value.` });
-  daily.forEach(({ date, units }, index) => {
-    const left = pad.left + slot * index + (slot - bar) / 2;
-    const top = y(units);
-    const r = Math.min(4, (height - pad.bottom - top) / 2);
-    const base = height - pad.bottom;
-    const column = svg("path", { class: "bar", d: `M${left} ${base}V${top + r}q0 ${-r} ${r} ${-r}h${bar - 2 * r}q${r} 0 ${r} ${r}V${base}Z` });
-    column.append(svg("title", {}, `${shortDate(date)}: ${units} bags`));
-    root.append(column);
-    root.append(svg("text", { class: "tick", x: left + bar / 2, y: height - 6, "text-anchor": "middle" }, shortDate(date)));
-  });
-  root.append(svg("line", { class: "axis", x1: pad.left, x2: width - pad.right, y1: height - pad.bottom, y2: height - pad.bottom }));
-  root.append(svg("line", { class: "average", x1: pad.left, x2: width - pad.right, y1: y(average), y2: y(average) }));
-  root.append(svg("text", { class: "tick", x: width - pad.right, y: 11, "text-anchor": "end" }, `Average ${round(average)}`));
-  box.replaceChildren(root);
-}
-
-export const shortDate = (date) => new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const DRAW = { stock_shortage: stock, rising_reading: readings, overspending: budget };
+/** @param about { company, item, result, response? } */
+export const chart = (about) => (about.result.facts ? DRAW[about.result.type](about) : null);

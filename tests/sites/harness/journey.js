@@ -1,60 +1,15 @@
-// Uses the buyer's page as its owner would.
+// Uses the page as a person would.
 export const TEST_KEY = "otk_test_not_a_real_key";
 
-const ready = () =>
-  !window.__beforeKey && document.querySelector("#assistant-status")?.textContent === "The assistant is ready.";
-
-export async function openSite(chrome, url, { key = null } = {}) {
+export async function openSite(chrome, url, { assistant = false } = {}) {
   const page = await chrome.open(url);
-  await page.until(ready, "the assistant");
-  if (key) {
-    await page.run((value) => {
-      window.__beforeKey = true;
-      for (const details of document.querySelectorAll("details")) details.open = true;
-      document.querySelector("#ns-key").value = value;
-      document.querySelector("#ns-key").dispatchEvent(new Event("input", { bubbles: true }));
-      document.querySelector("#ns-apply").click();
-    }, key);
-    // Saving a key reloads the page, so wait for the new page, not the old one.
-    await page.until(ready, "the page to reload with the key");
+  await page.until(() => document.body.dataset.ready === "", "the app");
+  if (assistant) {
+    await page.until(() => document.body.dataset.assistant === "", "the assistant");
+    await page.run(() => document.querySelector("#ask-open").click());
   }
   return page;
 }
-
-/** Open the sample business, as the owner does. */
-export async function openSample(page) {
-  await page.run(() => document.querySelector("#start").click());
-  await page.until(() => !document.querySelector("#workspace").hidden, "the sample business");
-}
-
-/** Set out an order in the form and press Review. Returns the text of the approval dialog. */
-export async function reviewOrder(page, { quantity, deliveryType }) {
-  await page.run((order) => {
-    const form = document.querySelector("#order-form");
-    form.elements.quantity.value = order.quantity;
-    form.elements.deliveryType.value = order.deliveryType;
-    form.dispatchEvent(new Event("input", { bubbles: true }));
-    document.querySelector("#review").click();
-  }, { quantity, deliveryType });
-  return page.until(() => document.querySelector("#supplier-consent")?.innerText, "the approval dialog");
-}
-
-export const answerDialog = (page, value) =>
-  page.run((choice) => document.querySelector(`#supplier-consent button[value="${choice}"]`).click(), value);
-
-/** What the page tells the owner, once it is no longer waiting for the supplier. */
-export const shownDecision = (page) => page.until(() => {
-  const box = document.querySelector("#decision");
-  return ["none", "waiting"].includes(box.dataset.state) ? null : { state: box.dataset.state, text: box.innerText };
-}, "the answer");
-
-/** Each option card: its cost, basis and whether it is recommended. */
-export const shownOptions = (page) => page.run(() => Object.fromEntries([...document.querySelectorAll(".option")].map((card) => [card.dataset.option, {
-  cost: card.querySelector(".cost").textContent,
-  basis: card.querySelector(".cost + .small").textContent,
-  recommended: card.dataset.recommended === "true",
-  passed: [...card.querySelectorAll(".check")].map((check) => check.dataset.passed === "true"),
-}])));
 
 /** Send the assistant one message and answer its consent cards. */
 export async function askAssistant(page, message, { answer = "allow", onCard = () => {} } = {}) {

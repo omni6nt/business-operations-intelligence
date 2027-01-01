@@ -3,7 +3,7 @@
 
 /** The official consent card shows this many characters of a request. */
 export const CARD_LIMIT = 140;
-const PRIVATE_TOPICS = /\b(cash|budgets?|afford\w*|balances?|profits?|margins?|sales|bank)\b/i;
+const PRIVATE_TOPICS = /\b(cash|budgets?|limits?|afford\w*|balances?|profits?|margins?|sales|bank|stock|run(?:s|ning)? out)\b/i;
 
 /** Why a request must not be sent, or null when the owner may be asked. */
 export function requestProblem(text) {

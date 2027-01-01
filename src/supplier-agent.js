@@ -4,7 +4,7 @@
 // site's agent-manifest.json, which names the network and its action bridge. The action then
 // runs on the supplier's own origin.
 import { useApproval } from "./approval.js";
-import { checkSupplierQuote } from "./supplier-client.js";
+import { quoteProblem } from "./core/quote.js";
 
 const ACTION = "get_quote";
 
@@ -33,7 +33,9 @@ export async function requestQuoteFromAgentSite({ networkUrl, request, approval,
       slyData: {},
     });
     if (answer?.ok !== true) throw new Error(String(answer?.reason ?? "The supplier gave no quote.").slice(0, 200));
-    return checkSupplierQuote(answer.quote, { sku, quantity, deliveryType });
+    const problem = quoteProblem(answer.quote, { sku, quantity, deliveryType }, Date.now());
+    if (problem) throw new Error(problem);
+    return answer.quote;
   } finally {
     bridge.dispose();
   }

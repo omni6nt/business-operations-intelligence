@@ -12,12 +12,21 @@ test("urgent quote calculates subtotal, delivery and total from supplier-owned p
   assert.equal(result.quote.orderPlaced,false);
   assert.equal(result.quote.synthetic,true);
 });
-test("standard quote returns supplier's standard terms",()=>{
+test("larger orders get the supplier's bulk price, with standard terms",()=>{
   const result=createQuote({sku:"RICE-001",quantity:60,deliveryType:"standard"});
-  assert.equal(result.quote.subtotal,2376000);
+  assert.equal(result.quote.subtotal,2328000);
   assert.equal(result.quote.deliveryFee,8000);
-  assert.equal(result.quote.total,2384000);
+  assert.equal(result.quote.total,2336000);
   assert.equal(result.quote.leadTimeDays,4);
+});
+test("packaging film has its own price, deliveries and largest quantity",()=>{
+  assert.deepEqual([createQuote({sku:"FILM-002",quantity:20,deliveryType:"express"}).quote.total,createQuote({sku:"FILM-002",quantity:25,deliveryType:"express"}).quote.unitPrice],[1255000,57500]);
+  assert.equal(createQuote({sku:"FILM-002",quantity:20,deliveryType:"urgent"}).ok,false);
+  assert.equal(createQuote({sku:"FILM-002",quantity:201,deliveryType:"road"}).ok,false);
+});
+test("odd product codes and deliveries are refused",()=>{
+  for(const sku of ["__proto__","toString",null,7]) assert.equal(createQuote({sku,quantity:2,deliveryType:"urgent"}).ok,false);
+  assert.equal(createQuote({sku:"RICE-001",quantity:2,deliveryType:"constructor"}).ok,false);
 });
 test("unknown products are refused",()=>assert.equal(createQuote({sku:"UNKNOWN",quantity:2,deliveryType:"urgent"}).status,404));
 test("fractional, zero and excessive quantities are refused",()=>{
