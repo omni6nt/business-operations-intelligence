@@ -208,6 +208,8 @@ describe("the sites in Chrome", { skip }, () => {
         for (const rule of rules) {
           await carryOut(rule);
           await press("It goes to plan");
+          const needed = await page.run(() => [...document.querySelectorAll(".needed li")].map((node) => node.dataset.met));
+          assert.ok(needed.length > 0 && needed.every((met) => met === "true"), `${rule}: ${needed}`);
           await press("Check the result");
           await until("resolved");
         }

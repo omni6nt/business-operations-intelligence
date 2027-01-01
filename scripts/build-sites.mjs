@@ -132,10 +132,16 @@ async function buildNetwork(site, dir, values, { network, brand, frontMan, peers
   });
   // The headers that the official "Static hosting" section asks for.
   const open = [{ key: "Access-Control-Allow-Origin", value: "*" }];
+  const pageHeaders = [
+    // A visitor may use their own AI provider, so connections are limited to HTTPS, not to one host.
+    { key: "Content-Security-Policy", value: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https: ${[payer, ...peers].join(" ")}; frame-src ${["'self'", ...peers].join(" ")}; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'` },
+    { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" }, { key: "X-Content-Type-Options", value: "nosniff" },
+  ];
   await writeJson(path.join(dir, "vercel.json"), {
     headers: [
       { source: `/(${[...PUBLIC_FILES, `${network}\\.network\\.json`].join("|")})`, headers: open },
       { source: "/\\.well-known/(.*)", headers: open },
+      ...["/", "/index.html"].map((source) => ({ source, headers: pageHeaders })),
       { source: "/runtime/sandbox-worker\\.js", headers: [{ key: "Content-Security-Policy", value: "default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'" }] },
     ],
   });

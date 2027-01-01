@@ -2,9 +2,7 @@
 
 `src/core/detect.js` checks one company's records against that company's own rules. It is plain calculation with no AI. The same setup, records and time always give the same result.
 
-The engine names no company, product or machine. Everything specific is in `companies/supermarket.json` and `companies/factory.json`. A test fails if a name from either file appears in the engine's code.
-
-`operations.html` on the buyer site uses this engine. The supplier quote demo and the assistant still run on `src/engine.js`.
+The engine names no company, product or machine. Everything specific is in the files in `companies`. Tests fail if a name from one of them appears in the code. See [company-file.md](company-file.md).
 
 ## Results
 
@@ -31,13 +29,13 @@ Old records can still prove overspending, because it has already happened.
 
 An unreadable record or a wrong setup stops the whole check with a reason. Leaving a bad record out quietly could hide a problem.
 
-## The two companies
+## The sample companies
 
-| | Supermarket | Factory |
-|---|---|---|
-| Stock | Rice lasts 2 days, delivery takes 4: **fails** | Packaging film lasts 3.6 days, delivery takes 5: **fails** |
-| Budget | Facilities is ₦63,000 over: **fails**. Promotions: passes | Maintenance has spent ₦610,000 of ₦900,000: **passes** |
-| Temperature | Cold room 4.1 to 6.3 °C, limit 5: **fails** | Motor bearing 88 to 94 °C, limit 90: **fails** |
+| | Supermarket | Factory | Guesthouse |
+|---|---|---|---|
+| Stock | Rice lasts 2 days, delivery takes 4: **fails** | Packaging film lasts 3.6 days, delivery takes 5: **fails** | Linen lasts 2.4 days, delivery takes 3: **fails** |
+| Budget | Facilities is ₦63,000 over: **fails**. Promotions: passes | Maintenance has spent ₦610,000 of ₦900,000: **passes** | Generator fuel is ₦40,000 over: **fails**. Kitchen: passes |
+| Temperature | Cold room 4.1 to 6.3 °C, limit 5: **fails** | Motor bearing 88 to 94 °C, limit 90: **fails** | Fridge 3.2 to 3.5 °C, limit 5: **passes** |
 
 All records are synthetic. Two limits come from published guidance:
 

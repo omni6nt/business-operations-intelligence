@@ -1,86 +1,66 @@
-# Business Operations Intelligence
+# Countersign
 
-A configurable business operations intelligence prototype. The first demonstration uses a fictional supermarket to show how sales, stock, buying and money findings can be combined to investigate an operational problem and compare owner-approved actions.
+**Agents walk your business and bring you what is going wrong, with fixes. Nothing happens until you countersign. Nothing closes until new records prove it.**
 
-> **Demonstration only:** all business, product, sales, supplier and finance records are synthetic. The prototype does not place orders or move money.
+![The floor of a small supermarket, with three problems marked](docs/images/floor.png)
 
-## Current demonstration: rice stockout
+A shop, a small factory and a guesthouse fail in the same quiet ways: stock runs out before the next delivery, a budget goes over, a machine warms up overnight. The facts are in somebody's book. Nobody joins them up in time. And when somebody says "it's sorted", nobody checks.
 
-The sample business has 24 bags of 25 kg rice remaining. Seven sales records average 12 bags per day, giving two days of stock cover. The fictional standard supplier takes four days to deliver.
+Countersign is an open agentic website for that. Open it and you are on the floor of a working company, drawn from its own records.
 
-The deterministic engine compares three choices:
+1. **Look.** The agents go round. Each problem shows its records, how sure it is, and what the records cannot tell.
+2. **Choose.** Fixes are compared on cost, time, risk and your own limits. One press asks the supplier's own website for its real price.
+3. **Countersign.** You approve one exact fix, once.
+4. **Do it.** A person does the work and writes down what was done.
+5. **Prove it.** Only new records can close the problem. If they say it did not work, it opens again with its history.
 
-| Option | Quantity | Delivery | Total estimated cost | Assessment |
-|---|---:|---:|---:|---|
-| Urgent order | 60 bags | 1 day | ₦2,394,000 | Arrives in time, but exceeds sample cash and budget |
-| Smaller urgent order | 30 bags | 1 day | ₦1,206,000 | Arrives in time and fits sample cash and budget |
-| Wait for standard order | 60 bags | 4 days | ₦2,384,000 | Arrives after projected stockout and exceeds sample cash and budget |
+No account and no AI key. All companies, suppliers and figures are fictional.
 
-All terms are synthetic, not market quotes. The unit price is set at a published December 2026 average. See [docs/pricing.md](docs/pricing.md).
+## Who decides what
 
-## The owner's journey
+| | |
+|---|---|
+| Ordinary code | What is a problem, what fits the limits, and whether a fix worked |
+| AI agents | Explain, compare, open the right screen, and ask a supplier for a price after you agree |
+| A person | Chooses, countersigns, and does the work |
 
-No AI key is needed for any of this.
+The agents have no action for approving, recording or closing anything. They are told whether a fix fits the company's limits, never the amounts.
 
-1. **Try sample business** opens a fictional supermarket.
-2. The page shows the problem, a chart of the shelf emptying, and what Sales, Stock, Buying and Money found. Each finding opens to the records behind it.
-3. Three orders are compared side by side.
-4. The owner sets out a supplier, product, quantity and delivery type, and reviews the exact request.
-5. Only after approval does the page contact the supplier's website. One approval covers one request.
-6. The supplier's quote comes back with its expiry. The page redoes the comparison with the quoted terms and says whether the quote works.
+## For almost any business
 
-The page cannot place an order or make a payment.
+A company is [one file](docs/company-file.md): departments, things to watch, rules, records and a floor plan. Three are included, and no code names any of them. Load your own under **Rules**.
 
-## Supplier website: first integration slice
+Other agentic sites can use the engine too. Countersign shares one action with everyone, `check_operations`: send a company and its records, get back what fails, why, and which records show it. It runs in the visitor's browser and stores nothing.
 
-A separate fictional supplier site lives in `sites/supplier`. It has its own static portal and a serverless quotation endpoint. The buyer-side client requires explicit owner approval, sends only SKU, quantity and delivery type, validates the returned quote, and assesses the price against finance limits locally. The supplier never receives the buyer's cash balance or budget.
+## Run it
 
-The quote is synthetic, expires after ten minutes and states `orderPlaced: false`. It does not reserve stock, accept an order, collect payment or promise real delivery.
-
-Both sites are also built as open agentic websites, using the unmodified official runtime. The owner can get a quote from the supplier's published agent action with one approval and no AI key, or ask the optional assistant. Both pass the official checks on local copies. They are not deployed yet. See [docs/agentic-web.md](docs/agentic-web.md).
-
-## The operations page
-
-`operations.html` runs the detection engine on either sample company. Visitors switch company, open the evidence behind each finding, and add records. Each new record runs every rule again. The page knows no company by name: adding one means adding a file to `companies` and its name to `companies/index.json`.
-
-Each finding can then be followed to a proven fix: investigate, compare responses, approve one exact response, assign it, record what was done, and check new records. Only the rule can resolve a problem. A failed check reopens it and keeps the history. See [docs/problem-to-fix.md](docs/problem-to-fix.md).
-
-The supplier journey above is the earlier demonstration. It still runs on `src/engine.js` and its own sample figures, and so does the optional assistant.
-
-## Run locally
-
-Requires Node.js 20 or newer. No third-party packages or API keys are required.
+Node.js 20 or newer. No packages to install.
 
 ```bash
-npm test
-npm run demo
-npm run dev      # both websites, at http://localhost:8201 and http://127.0.0.1:8202
+npm run dev      # Countersign at http://localhost:8201, its supplier at http://127.0.0.1:8202
+npm test         # browser tests also need Node.js 22 and Chrome
+npm run deploy   # publish both sites to your own Vercel account
 ```
 
-`npm run build` writes both sites to `dist/`. The supplier's `api/quote.js` needs a host that runs serverless functions. Deploy `dist/supplier` as the Vercel project root and configure `BUYER_ORIGIN` to the exact buyer-site origin before enabling cross-origin browser requests.
+## Where things are
 
-## Project structure
+| | |
+|---|---|
+| `src/core` | The engine: rules, findings, fixes and proof. [How it works](docs/detection-engine.md) |
+| `src/workflow.js`, `src/session.js` | From a problem to a proven fix. [The controls](docs/problem-to-fix.md) |
+| `companies` | The three sample companies |
+| `sites/buyer` | Countersign: the floor, the steps, and its agents |
+| `sites/supplier` | Harbour Wholesale, a separate fictional supplier with its own agent |
+| `scripts` | Build, local server, publishing and checks |
+| `vendor/agentic-web` | The official runtime, unmodified |
 
-- `data/sample-supermarket.json` — synthetic sales, stock, supplier and finance records.
-- `src/engine.js` — deterministic stockout detection and purchasing scenarios.
-- `src/core` — detection engine that follows a company's own rules. See [docs/detection-engine.md](docs/detection-engine.md). 
-- `src/session.js` — one visitor's records, clock and steps for one company.
-- `src/workflow.js` — the path from a finding to a proven fix.
-- `companies` — two sample companies, as setup and records only. `index.json` lists them.
-- `src/supplier-client.js` — owner-approved cross-origin quote client and local finance assessment.
-- `src/approval.js` — an owner's approval of one exact request, used once.
-- `src/supplier-agent.js` — owner-approved quote through the supplier's published agent action.
-- `sites/buyer` — the business's page, its agents and what they may read.
-- `sites/supplier` — independent fictional supplier portal, quote endpoint and quotation agent.
-- `scripts` — site build, local server and official checks.
-- `vendor/agentic-web` — unmodified official runtime and build tools.
-- `tests` and `*.test.js` — automated tests.
+More: [the agents and what they may see](docs/agentic-web.md), [publishing](docs/deploying.md), [where the price of rice comes from](docs/pricing.md).
 
-## Not implemented yet
+## Limits
 
-- Uploads of a business's own files.
-- Deployment, and conformance checks on the deployed addresses.
-- A run with a real AI model.
-- Autonomous purchasing, which is not planned.
+- It is a demonstration. It places no orders, moves no money and sends no messages.
+- Your work is kept in your browser. It is not shared or tamper-proof, and names are not verified.
+- It checks records while the page is open. It does not watch anything in the background.
+- Three kinds of rule so far: stock, budgets and equipment readings.
 
-The core stockout and quotation journey is designed to work without an AI API key. Any AI chat will remain an optional enhancement.
+Made for the Open Agentic Web Challenge. The official runtime, the browser test harness and the first build script came through the author's earlier project, `omni6nt/service-notice-network`.

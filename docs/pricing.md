@@ -25,17 +25,14 @@ The official figure is much higher than market reports. [Vanguard](https://www.v
 
 ## What is invented
 
-- Delivery fees (₦18,000 urgent, ₦8,000 standard) and delivery times (1 and 4 days).
-- The supermarket's stock, sales, cash (₦1,500,000) and budget (₦1,250,000).
-- That urgent and standard orders have the same unit price. No source gave a premium for urgent orders, so none was made up.
-
-The shop's selling price, ₦50,000, is the Diva price above. The engine requires the field but no result uses it.
+- Everything else the supplier charges: the lower price from 40 bags, packaging film, delivery fees and delivery times.
+- Every company's stock, use, readings, spending, cash and limits.
 
 ## Changing them
 
 | To change | Edit |
 |---|---|
 | What the supplier quotes and shows | `sites/supplier/lib/pricing.js` |
-| The business's own estimates, stock, sales, cash and budget | `data/sample-supermarket.json` |
+| A company's own estimates, records and limits | Its file in `companies` |
 
-Then run `npm run build`. The two are separate on purpose: a business's estimate can differ from what its supplier quotes, and the page then redoes its recommendation with the quote. Some tests check the current amounts and need updating with them.
+The two are separate on purpose. A company's estimate can differ from what its supplier quotes, and the page then compares the fixes again with the quote.

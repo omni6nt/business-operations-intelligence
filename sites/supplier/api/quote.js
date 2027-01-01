@@ -1,8 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { createQuote } from "../lib/quote.js";
 
+// Filled in by the build. BUYER_ORIGIN, when it is set, replaces it.
+const BUYER = "{{origin_buyer}}";
+
 function allowedOrigins() {
-  const configured = (process.env.BUYER_ORIGIN || "")
+  const configured = (process.env.BUYER_ORIGIN || (BUYER.startsWith("http") ? BUYER : ""))
     .split(",").map(value => value.trim()).filter(Boolean);
   if (configured.length) return new Set(configured);
   if (process.env.VERCEL_ENV === "production") return new Set();

@@ -336,6 +336,16 @@ test("a quote that is wrong in any way is refused", () => {
   refused(session, { ...quoteStep(QUOTE()), response: "order-9" }, /no supplier/);
   refused(session, { ...quoteStep(QUOTE()), supplier: "" }, /name is missing/);
 });
+test("a quote that has expired cannot be approved", () => {
+  const session = upTo("investigated", SAMPLES.supermarket, "rice-cover");
+  ok(session.act(quoteStep(QUOTE())));
+  ok(session.act({ do: "propose", rule: "rice-cover", response: "order-40-urgent" }));
+  ok(session.act(approveStep(session, "rice-cover")));
+  // The same steps, with the approval given eleven minutes later.
+  const saved = JSON.parse(session.save());
+  saved.steps.at(-1).device = new Date(Date.now() + 660_000).toISOString();
+  assert.throws(() => Session.restore(SAMPLES.supermarket, JSON.stringify(saved)), /has changed/);
+});
 test("cash promised to one response is not available to another", () => {
   const sample = structuredClone(SAMPLES.supermarket);
   sample.company.limits.cash = 1640000;

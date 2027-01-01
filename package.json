@@ -1,9 +1,19 @@
 {
-  "name": "business-operations-intelligence",
-  "version": "0.1.0",
+  "name": "countersign",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Deterministic operational intelligence prototype for a configurable multi-agent business operations platform.",
-  "scripts": { "test": "node --test", "demo": "node src/demo.js", "dev": "node scripts/dev.mjs", "build": "node scripts/build-sites.mjs", "check:official": "node scripts/official-check.mjs" },
-  "engines": { "node": ">=20" }
+  "description": "Agents walk a small company's floor and bring its owner fixes. Nothing happens until a person countersigns, and nothing closes until new records prove it.",
+  "scripts": {
+    "test": "node --test",
+    "dev": "node scripts/dev.mjs",
+    "build": "node scripts/build-sites.mjs",
+    "deploy": "node scripts/deploy.mjs",
+    "check:live": "node scripts/check-live.mjs",
+    "check:official": "node scripts/official-check.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "Apache-2.0"
 }

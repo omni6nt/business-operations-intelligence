@@ -16,7 +16,10 @@ export function s(tag, attributes = {}, ...children) {
 }
 function set(node, attributes) {
   for (const [name, value] of Object.entries(attributes)) {
-    if (value === undefined || value === null || value === false) continue;
+    if (value === undefined || value === null) continue;
+    // data-met="false" means something. A missing one would not.
+    if (typeof value === "boolean" && name.startsWith("data-")) { node.setAttribute(name, String(value)); continue; }
+    if (value === false) continue;
     if (typeof value === "function") node.addEventListener(name.slice(2), value);
     else node.setAttribute(name, value === true ? "" : value);
   }
