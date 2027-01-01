@@ -18,9 +18,8 @@ export async function requestQuoteFromAgentSite({ networkUrl, request, approval,
   const { sku, quantity, deliveryType } = request;
   useApproval(approval, { networkUrl, request });
   const { bridgeUrl, brand } = await discoverSupplier(networkUrl, fetchImpl);
-  const bridge = new Bridge(bridgeUrl, brand);
+  const bridge = await connect(() => new Bridge(bridgeUrl, brand));
   try {
-    await bridge.connect();
     const catalog = await bridge.request("catalog");
     const action = Array.isArray(catalog) ? catalog.find((entry) => entry.name === ACTION) : null;
     if (!action) throw new Error("The supplier does not share quotations with this site.");
@@ -38,6 +37,20 @@ export async function requestQuoteFromAgentSite({ networkUrl, request, approval,
     return answer.quote;
   } finally {
     bridge.dispose();
+  }
+}
+
+/** Connecting sends nothing about the request, so a slow first load gets one more try. */
+async function connect(make) {
+  for (const last of [false, true]) {
+    const bridge = make();
+    try {
+      await bridge.connect();
+      return bridge;
+    } catch (error) {
+      bridge.dispose();
+      if (last) throw error;
+    }
   }
 }
 

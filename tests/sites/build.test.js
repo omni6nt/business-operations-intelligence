@@ -158,11 +158,11 @@ describe("asking a supplier's agent action directly", () => {
   const request = { sku: "RICE-001", quantity: 30, deliveryType: "urgent" };
   const manifest = { brand: "S", networks: [{ name: "harbour_wholesale" }], actions: { version: 1, bridge: "./bridge/action-bridge.html" } };
   /** Run one request against a pretend supplier. Returns what was sent and the outcome. */
-  async function attempt({ approval, published = manifest, effect = "read", catalog, answer, extra = {}, url = networkUrl } = {}) {
+  async function attempt({ approval, published = manifest, effect = "read", catalog, answer, extra = {}, url = networkUrl, slow = 0 } = {}) {
     const sent = { fetches: [], bridges: [], executes: [], disposed: 0 };
     class Bridge {
       constructor(bridgeUrl) { sent.bridges.push(bridgeUrl); }
-      async connect() {}
+      async connect() { if (sent.bridges.length <= slow) throw new Error("Action bridge unavailable."); }
       async request(type, payload) {
         if (type === "catalog") return catalog ?? [{ name: "get_quote", effect }];
         sent.executes.push(payload.args);
@@ -195,6 +195,13 @@ describe("asking a supplier's agent action directly", () => {
       assert.match(error, /explicit approval|different request/);
       assert.deepEqual([sent.fetches, sent.bridges], [[], []]);
     }
+  });
+  test("a slow first connection gets one more try, and asks for the price once", async () => {
+    const once = await attempt({ slow: 1 });
+    assert.deepEqual([once.quote?.total, once.sent.bridges.length, once.sent.executes.length, once.sent.disposed], [1206000, 2, 1, 2]);
+    const never = await attempt({ slow: 9 });
+    assert.match(never.error, /unavailable/);
+    assert.deepEqual([never.sent.bridges.length, never.sent.executes.length, never.sent.disposed], [2, 0, 2]);
   });
   test("refuses http, an unlisted network, and a bridge on another site", async () => {
     assert.match((await attempt({ url: "http://supplier.example/harbour_wholesale" })).error, /HTTPS/);
