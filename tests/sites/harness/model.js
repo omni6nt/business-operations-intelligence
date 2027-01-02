@@ -1,11 +1,11 @@
 // Stands in for the model provider. It follows a script, so the tests show what the code
 // guarantees whatever a model says. It does not show how a real model behaves.
-const ROLES = { lead: "You lead the agents", investigator: "You investigate one problem", fixer: "You compare fixes", supplier: "You are the quotation agent of Harbour Wholesale" };
+const ROLES = { lead: "You lead the agents", investigator: "You investigate one problem", fixer: "You compare the fixes", buyer: "You get a supplier's price", supplier: "You are the quotation agent of Harbour Wholesale" };
 
 export class ScriptedModel {
   /**
    * @param options.fix The fix to get a price for.
-   * @param options.ask What the fixer sends to the supplier.
+   * @param options.ask What the buyer sends to the supplier.
    * @param options.quoteFor What the supplier's agent quotes.
    * @param options.say What the lead answers, in place of its results.
    * @param options.extra Extra calls that the lead tries first, such as a tool it does not have.
@@ -32,9 +32,10 @@ export class ScriptedModel {
   steps(agent) {
     const request = (text) => ({ request: text });
     return {
-      lead: [[["website_read_floor", {}]], ...this.extra, [["investigator", request(`Why is ${this.problem} failing?`)]], [["fixer", request(`Get a price for ${this.fix} of ${this.problem}.`)]], [["website_show_problem", { problem: this.problem }]]],
+      lead: [[["website_read_floor", {}]], ...this.extra, [["investigator", request(`Why is ${this.problem} failing?`)]], [["fixer", request(this.problem)]], [["supplier_price", request(`${this.fix} of ${this.problem}`)]], [["website_show_problem", { problem: this.problem }]]],
       investigator: [[["website_read_problem", { problem: this.problem }]]],
-      fixer: [[["website_compare_fixes", { problem: this.problem }]], [["harbour_wholesale", request(this.ask)]], [["website_use_quote", { problem: this.problem, fix: this.fix }]]],
+      fixer: [[["website_compare_fixes", { problem: this.problem }]]],
+      buyer: [[["website_compare_fixes", { problem: this.problem }]], [["harbour_wholesale", request(this.ask)]], [["website_use_quote", { problem: this.problem, fix: this.fix }]]],
       supplier: [[["website_get_quote", this.quoteFor]]],
     }[agent] ?? [];
   }

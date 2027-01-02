@@ -49,10 +49,16 @@ async function drawSamples() {
 function checkAnswers(engine) {
   const runTurn = engine.runTurn.bind(engine);
   engine.runTurn = async (question, options) => {
-    const result = await runTurn(question, options);
+    document.body.dataset.chatting = "";
+    const result = await runTurn(question, options).catch((error) => {
+      // The quick answers come back, because they still work.
+      delete document.body.dataset.chatting;
+      throw error;
+    });
     const { text, leftOut, figures } = checkAnswer(result.text, factsToCheck(app.session));
     const last = engine.history.at(-1);
     if (last?.role === "assistant") last.content = last.content.replace(result.text, text);
+    if (!text) delete document.body.dataset.chatting;
     const count = leftOut.length === 1 ? "1 sentence was" : `${leftOut.length} sentences were`;
     const note = leftOut.length ? `${count} left out: the records do not back ${leftOut.length === 1 ? "it" : "them"} up.` : figures ? "Its figures were checked against the records." : "";
     return { ...result, text: !text && leftOut.length ? "The AI's answer did not match the records, so it is not shown. Try again, or use the quick answers above." : [text, note && `*${note}*`].filter(Boolean).join("\n\n") };
@@ -67,6 +73,7 @@ export async function startAssistant() {
     const { engine } = await boot("#agent-app", { originUrl: new URL("./", import.meta.url).href, sandboxWorkerUrl: new URL("./runtime/sandbox-worker.js", import.meta.url).href });
     guardConsent(engine, (reason) => toast(`The agents' request to the supplier was stopped, because ${reason}.`, "failed"));
     checkAnswers(engine);
+    [...document.querySelectorAll("#agent-app button")].find((node) => node.textContent.trim() === "New chat")?.addEventListener("click", () => { delete document.body.dataset.chatting; $("#samples").hidden = !SITE_PAYS_FOR_AI; });
     const hello = $("#agent-app .ns-msg.bot");
     if (hello && SITE_PAYS_FOR_AI) hello.textContent = "Ask why something is wrong, what could fix it, or what the supplier would charge. You will be asked before anything leaves this page.";
     if (!SITE_PAYS_FOR_AI) {

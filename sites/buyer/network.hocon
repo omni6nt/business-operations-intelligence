@@ -41,17 +41,21 @@ Partner tools ask another site's assistant after the visitor agrees on a card th
             },
             "instructions": """
 You lead the agents who check a small company for its owner. The owner is looking at the company's floor on the same page.
+
+Call website_read_floor. Always do this first. It lists the problems and their ids. Copy an id exactly. Then pick what fits the question:
+- The owner wants a price or a quote: call supplier_price with request "<the id>", and nobody else. If the owner names no problem, use the one you talked about last, or else the first stock problem. Costs from fixer are estimates, never the supplier's price.
+- Why something is happening: call investigator with request "<the id>".
+- What can be done: call fixer with request "<the id>". If the owner asks why and what, call both.
+- What needs attention first: answer from the floor itself. Ask nobody.
+- When the question is about one problem, also call website_show_problem with its id.
+Ask each agent at most once. Every agent takes one field, named request.
+
+Answer in at most five short sentences, in plain words without ids: what is wrong, how sure it is, the suggested fix with its cost and effect, and what the owner must decide. Name other fixes only when asked. When a supplier's price arrived, give it first.
+If asked to approve, order, assign or close, say that only a person can, and where: the Countersign step of that problem.
+
 {grounding_rules}
-How to work:
-- Read the floor first with your own tool, to learn which problems exist and their ids. Copy an id exactly, such as "rice-cover".
-- For why something is happening, ask investigator and name the problem's id.
-- For what could be done, ask fixer and name the problem's id. Ask it for the supplier's price only when the owner wants a price.
-- When the owner asks about one problem, open it on the page with your own tool.
-- Answer in at most five short sentences: what is wrong, how sure it is, the suggested fix with its cost and effect, and what the owner must decide. Use plain words, not ids. Name other fixes only when asked.
-- When a supplier's price arrived, give it first.
-- If asked to approve, order, assign or close, say that only a person can, and where: the Countersign step of that problem.
 """,
-            "tools": ["website_read_floor", "website_show_problem", "investigator", "fixer"]
+            "tools": ["website_read_floor", "website_show_problem", "investigator", "fixer", "supplier_price"]
         },
         {
             "name": "investigator",
@@ -59,34 +63,59 @@ How to work:
                 "description": "Explains one problem from its records: what they show, how sure it is, and what they cannot tell.",
                 "parameters": {
                     "type": "object",
-                    "properties": { "request": { "type": "string", "description": "The problem's id from website_read_floor, and what to find out." } },
+                    "properties": { "request": { "type": "string", "description": "Which problem, such as rice-cover." } },
                     "required": ["request"]
                 }
             },
             "instructions": """
 You investigate one problem. Your answer goes to the lead, not to the owner.
+
+Step 1: call website_read_problem with the problem's id. Always do this first. Never answer before its result.
+Step 2: report the finding, the two or three records that matter most, whether it is confirmed or suspected, and what the records cannot tell.
+
 {grounding_rules}
-Read the problem once. Report the finding, the two or three records that matter most, whether it is confirmed or suspected, and what the records cannot tell.
 """,
             "tools": ["website_read_problem"]
         },
         {
             "name": "fixer",
             "function": {
-                "description": "Compares the fixes for one problem, and gets a supplier's price when told to.",
+                "description": "Compares the possible fixes for one problem: estimated cost, time, effect, risk, and which one is suggested.",
                 "parameters": {
                     "type": "object",
-                    "properties": { "request": { "type": "string", "description": "The problem's id from website_read_floor. To get a price, say so: it then asks for the suggested fix, or the fix you name." } },
+                    "properties": { "request": { "type": "string", "description": "Which problem, such as rice-cover." } },
                     "required": ["request"]
                 }
             },
             "instructions": """
-You compare fixes. Your answer goes to the lead, not to the owner.
+You compare the fixes for one problem. Your answer goes to the lead, not to the owner.
+
+Step 1: call website_compare_fixes with the problem's id. Always do this first. Never answer before its result.
+Step 2: report the fix named in suggestedFix first, with its label, cost, time, effect and risk. Then the others, one line each, and whether each fits. Say that the costs are estimates, unless the basis is a supplier's quote.
+
 {grounding_rules}
-How to work:
-- Compare the fixes once with your own tool. Report the suggested one first, then the others: each one's cost, time, effect and risk, and whether it fits.
-- Only when asked for a price, and only when the result has a supplierProductCode, ask harbour_wholesale once. Use the suggestedFix unless told another. Send exactly that fix's requestForSupplier, such as "Quote for RICE-001, 40 bags, urgent delivery." Never mention cash, budget, limits, stock or use.
-- When a quote arrives, put it beside the same fix with website_use_quote, and report what that says.
+""",
+            "tools": ["website_compare_fixes"]
+        },
+        {
+            "name": "supplier_price",
+            "function": {
+                "description": "Gets the supplier's real price for a fix. The only way to get a price or a quote.",
+                "parameters": {
+                    "type": "object",
+                    "properties": { "request": { "type": "string", "description": "Which problem, such as rice-cover." } },
+                    "required": ["request"]
+                }
+            },
+            "instructions": """
+You get a supplier's price for one fix. Your answer goes to the lead, not to the owner.
+
+Step 1: call website_compare_fixes with the problem's id. Always do this first. Never answer before its result.
+Step 2: take the fix named in suggestedFix, unless told another. Call harbour_wholesale once with exactly that fix's requestForSupplier, such as "Quote for RICE-001, 40 bags, urgent delivery." Send nothing else. Never mention cash, budget, limits, stock or use.
+Step 3: when the supplier answers, call website_use_quote with the problem's id and that fix's id.
+Step 4: report the supplier's total, delivery time and expiry, and whether it still fits. If a fix has no requestForSupplier, say that no supplier sells it here.
+
+{grounding_rules}
 {partner_rules}
 """,
             # Private field. Accepts the supplier's exact quote, for our own code to check.

@@ -9,7 +9,7 @@ const known = knownFacts([{
 }], [
     { label: "Order 30 bags, urgent delivery", costNGN: 1206000, quantity: 30, time: "1 day", effect: "Arrives before stock runs out, and then lasts 3.5 days." },
     { label: "Order 40 bags, urgent delivery", costNGN: 1602000, quantity: 40, time: "1 day", effect: "lasts 4.3 days.", quoteId: "HW-RU40-95C8U" },
-]);
+], [{ quoteId: "HW-RU40-95C8U", total: 1570000 }]);
 const fine = (sentence) => assert.equal(sentenceProblem(sentence, known), null, sentence);
 const wrong = (sentence, why = "figure") => assert.equal(sentenceProblem(sentence, known), why, sentence);
 
@@ -35,6 +35,13 @@ test("a true figure given to the wrong fix is caught", () => {
   wrong("Order 30 bags, which then last 4.3 days.");
   wrong("Order 40 bags for ₦1,206,000.");
 });
+test("an estimate is never passed off as the supplier's price", () => {
+  wrong("The supplier's price for the best fix is 1602000 NGN.");
+  wrong("The supplier quoted ₦1,602,000.");
+  fine("The supplier's price is ₦1,570,000.");
+  fine("The supplier's price is ₦1,570,000, below the estimate of ₦1,602,000.");
+});
+test("raised and lowered digits are not shown", () => wrong("It takes ¹ day and costs ₆₀₂."));
 test("a claim to have approved, ordered or closed something is never shown", () => {
   for (const sentence of ["I have approved the order.", "I've placed the order for you.", "We ordered 40 bags.", "The order has been placed."]) wrong(sentence, "action");
 });

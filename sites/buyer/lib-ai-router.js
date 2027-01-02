@@ -6,14 +6,15 @@
 // everything else on the site still works.
 const MODEL = "alibaba/qwen3.8-flash";
 /** Small models inside Cloudflare's free daily allowance, at similar prices. The first one answers. */
-const CLOUDFLARE_MODELS = ["@cf/zai-org/glm-4.7-flash", "@cf/qwen/qwen3-30b-a3b-fp8", "@cf/google/gemma-4-26b-a4b-it"];
+const CLOUDFLARE_MODELS = ["@cf/google/gemma-4-26b-a4b-it", "@cf/zai-org/glm-4.7-flash"];
 const OTARI = "https://api.otari.ai/api/v1";
 const OTARI_EU = "https://eu.api.otari.ai/api/v1";
 const GATEWAY = "https://ai-gateway.vercel.sh/v1";
 const MOST_BYTES = 120_000;
 const MOST_TOKENS = 900;
 const WINDOW_MS = 10 * 60 * 1000;
-const PER_VISITOR = 60;
+/** One question takes about eight calls. */
+const PER_VISITOR = 150;
 const PER_INSTANCE = 1500;
 
 /** Calls per visitor in this window. It lives in one server instance, so it slows abuse. The
@@ -54,6 +55,14 @@ export async function canAnswer(headers, env, fetchImpl = fetch) {
   return Number(credit?.balance) > 0;
 }
 
+/** The agents' instructions say this of a tool that must run before they answer. */
+const READ_FIRST = "Always do this first";
+/** Small models sometimes answer without reading the records. Until a tool has run, such an agent must call one. */
+function mustRead({ messages, tools }) {
+  const asked = messages.findLastIndex(({ role }) => role === "user");
+  return Boolean(tools?.length) && messages.some(({ role, content }) => role === "system" && String(content).includes(READ_FIRST)) && !messages.slice(asked + 1).some(({ role }) => role === "tool");
+}
+
 export async function answerChat({ headers, body, origins, env, now = Date.now(), fetchImpl = fetch }) {
   const say = (status, text) => ({ status, text });
   // Browsers send Origin with every POST. This stops other sites, not scripts, so the limits below count.
@@ -64,13 +73,17 @@ export async function answerChat({ headers, body, origins, env, now = Date.now()
   if (JSON.stringify(body).length > MOST_BYTES) return say(413, "This conversation is too long. Start a new chat.");
   const visitor = String(headers["x-real-ip"] ?? headers["x-forwarded-for"] ?? "unknown").split(",")[0].trim();
   if (overLimit(visitor, now)) return say(429, "This site's free AI allowance is used up for now. The quick answers still work. Try again in ten minutes, or add your own key in the AI settings.");
-  const reply = await fetchImpl(`${paying.url}/chat/completions`, {
+  const send = (toolChoice) => fetchImpl(`${paying.url}/chat/completions`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${paying.key}` },
     // Only these fields go on, so a visitor cannot choose a dearer model or a longer answer.
     // Without "thinking", a small model answers faster and does not spend its whole length on it.
-    body: JSON.stringify({ model: paying.models ? paying.models.find((name) => name === body.model) ?? paying.models[0] : MODEL, ...(paying.models ? { chat_template_kwargs: { enable_thinking: false } } : {}), messages: body.messages, stream: true, max_tokens: MOST_TOKENS, ...(Array.isArray(body.tools) && body.tools.length ? { tools: body.tools, tool_choice: "auto" } : {}) }),
+    body: JSON.stringify({ model: paying.models ? paying.models.find((name) => name === body.model) ?? paying.models[0] : MODEL, ...(paying.models ? { chat_template_kwargs: { enable_thinking: false } } : {}), messages: body.messages, stream: true, max_tokens: MOST_TOKENS, ...(Array.isArray(body.tools) && body.tools.length ? { tools: body.tools, tool_choice: toolChoice } : {}) }),
   }).catch(() => null);
+  const required = mustRead(body);
+  let reply = await send(required ? "required" : "auto");
+  // Not every provider accepts "required".
+  if (required && [400, 422].includes(reply?.status)) reply = await send("auto");
   if (!reply?.ok || !reply.body) {
     console.error("AI provider refused:", reply?.status ?? "no answer");
     return say(reply?.status === 429 ? 429 : 502, reply?.status === 429 ? "The free AI is busy, or used up for today. The quick answers still work." : "The AI did not answer. The quick answers still work. Try again in a minute.");

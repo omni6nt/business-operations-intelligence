@@ -34,7 +34,7 @@ test("other sites, empty and oversized requests are refused before anything is p
 });
 test("one visitor cannot use up the allowance, and it comes back", async () => {
   const now = 1_000_000_000;
-  for (let index = 0; index < 60; index += 1) assert.equal((await call({ now })).answer.status, 200);
+  for (let index = 0; index < 150; index += 1) assert.equal((await call({ now })).answer.status, 200);
   assert.equal((await call({ now })).answer.status, 429);
   assert.equal((await call({ now, headers: { origin: SITE, "x-real-ip": "2.2.2.2" } })).answer.status, 200);
   assert.equal((await call({ now: now + 601_000 })).answer.status, 200);
@@ -70,4 +70,15 @@ test("a Cloudflare account pays with its own model, and only when both parts are
   assert.equal(provider({}, { ...env, CLOUDFLARE_ACCOUNT_ID: "../evil" }), null);
   assert.equal(provider({}, { CLOUDFLARE_API_TOKEN: "token" }), null);
   assert.equal(await canAnswer({}, env), true);
+});
+test("an agent that must read the records first has to call a tool, until one has run", async () => {
+  const tools = [{ type: "function", function: { name: "read" } }];
+  const system = { role: "system", content: "Call read. Always do this first." };
+  const user = { role: "user", content: "Why?" };
+  const choice = async (messages, more = {}) => JSON.parse((await call({ body: { messages, tools }, ...more })).sent.at(-1).options.body).tool_choice;
+  assert.equal(await choice([system, user]), "required");
+  assert.equal(await choice([system, user, { role: "assistant", tool_calls: [] }, { role: "tool", content: "{}" }]), "auto");
+  assert.equal(await choice([system, user, { role: "tool", content: "{}" }, user]), "required");
+  assert.equal(await choice([{ role: "system", content: "Quote prices." }, user]), "auto");
+  assert.equal(await choice([system, user], { reply: { ok: false, status: 400 } }), "auto", "a provider that refuses it is asked again without");
 });

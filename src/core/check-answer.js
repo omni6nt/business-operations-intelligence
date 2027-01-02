@@ -55,12 +55,14 @@ const join = (...parts) => Object.fromEntries(["spans", "dates", "clocks", "code
 /**
  * Everything the records say, ready to compare with.
  * @param sources The records, as text or data.
+ * @param quotes What the supplier itself quoted.
  * @param fixes Each possible fix, with its own `quantity` if it has one. Its figures belong to it alone.
  */
-export function knownFacts(sources, fixes = []) {
+export function knownFacts(sources, fixes = [], quotes = []) {
+  const quoted = collect(quotes.map(textOf).join("\n"));
   const general = collect(sources.map(textOf).join("\n"));
   const own = fixes.map((fix) => ({ quantity: fix.quantity ?? null, facts: collect(textOf(fix)) }));
-  return { ...join(general, ...own.map(({ facts }) => facts)), general, own };
+  return { ...join(general, quoted, ...own.map(({ facts }) => facts)), general: join(general, quoted), own, quoted };
 }
 /** A sentence about one quantity can use only that fix's figures, not another's. */
 function within(known, numbers) {
@@ -70,9 +72,14 @@ function within(known, numbers) {
 
 const same = (known, value) => [...known].some((fact) => Math.abs(fact - value) < 1e-9);
 
+const QUOTED = /\b(?:supplier|vendor|seller)['’]?s?\s+(?:\w+\s+)?(?:price|quote|total|charge)|\bsupplier\s+(?:\w+\s+)?(?:charges?|quotes?|quoted|asks?)\b|\bquoted\b/i;
+/** Small models sometimes slip into raised or lowered digits, which nobody can read. */
+const GARBLED = /(?<![a-z\d])[\u2070-\u209c¹²³]/iu;
+
 /** Why a sentence cannot be shown, or null. */
 export function sentenceProblem(sentence, records) {
   if (DID.test(sentence)) return "action";
+  if (GARBLED.test(sentence)) return "figure";
   const seen = figuresIn(sentence);
   const known = within(records, seen.numbers);
   if (seen.spans.some(({ from, to, unit }) => !known.spans.has(to === null ? `${from} ${unit}` : `${from}-${to} ${unit}`))) return "figure";
@@ -80,6 +87,8 @@ export function sentenceProblem(sentence, records) {
   if (seen.codes.some((code) => !known.codes.has(code))) return "figure";
   // A small bare number, such as "3 problems", is counting, not a record.
   if (seen.numbers.some(({ value, marked }) => !same(known.numbers, value) && (marked || value > 10 || !Number.isInteger(value)))) return "figure";
+  // An estimate must not be passed off as the supplier's own price.
+  if (QUOTED.test(sentence) && seen.numbers.some(({ value, marked }) => (marked || value >= 1000) && !same(records.quoted.numbers, value) && !/estimate/i.test(sentence))) return "figure";
   return null;
 }
 

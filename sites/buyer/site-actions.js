@@ -3,6 +3,7 @@
 // quote. They cannot choose, approve, assign, record or close anything: no such action exists.
 import { act, app, go } from "./app.js";
 import { SUPPLIERS } from "./config.js";
+import { money } from "./parts.js";
 import { checkAction } from "./check-action.js";
 import { floorFacts, pointedTo, problemFacts, problemIds, responseFacts } from "./facts.js";
 
@@ -36,7 +37,7 @@ export function registerActions(actions) {
       const answer = act({ do: "quote", rule, response: fix, supplier: SUPPLIER.name, quote: context?.slyData?.[QUOTE_FIELD] });
       if (!answer.ok) return { ok: false, reason: answer.problems.join(" ") };
       const priced = app.session.responses(rule).find(({ id }) => id === fix);
-      return { ok: true, fix, quotedCostNGN: priced.cost, fitsCompanyLimits: priced.withinCash && priced.withinOrderLimit, suggestedByRules: priced.suggested, effect: priced.effect, ordered: false };
+      return { ok: true, fix, quotedCost: money(app.session.company, priced.cost), fitsCompanyLimits: priced.withinCash && priced.withinOrderLimit, suggestedByRules: priced.suggested, effect: priced.effect, ordered: false };
     }), { slyData: { reads: [QUOTE_FIELD] } });
   actions.register(checkAction("local-only"));
 }

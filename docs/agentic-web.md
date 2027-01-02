@@ -5,7 +5,7 @@ Both sites pass the official Stage 1 checks on local copies. Run them on the liv
 | | Countersign | Harbour Wholesale (fictional supplier) |
 |---|---|---|
 | Network | `countersign` | `harbour_wholesale` |
-| Agents | `floor_lead`, `investigator`, `fixer` | `quotation_agent` |
+| Agents | `floor_lead`, `investigator`, `fixer`, `supplier_price` | `quotation_agent` |
 | Calls | Harbour Wholesale, after the visitor agrees each time | Its agents call nobody. Its page calls `check_operations` when a visitor presses the button |
 | Shares | `check_operations`, with every site | `get_quote` and `get_delivery_note`, with Countersign only |
 | Pays for AI | Itself when it has a key, otherwise the visitor connects their own account | The same |

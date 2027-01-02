@@ -49,7 +49,7 @@ export function responseFacts(session, rule) {
   return {
     ok: true, decidedBy: "a person, on the page", ...(item.supplier ? { supplierProductCode: item.supplier.sku } : {}), suggestedFix: responses.find(({ suggested }) => suggested)?.id ?? null,
     responses: responses.map(({ id, label, cost, days, effect, risk, withinCash, withinOrderLimit, suggested, quoteId, quantity, delivery }) => ({
-      id, label, ...(isPrivate ? {} : { costNGN: cost }), basis: quoteId ? "supplier's quote" : "estimate", time: duration(days), effect, risk: risk.join(": "),
+      id, label, ...(isPrivate ? {} : { cost: money(company, cost) }), basis: quoteId ? "supplier's quote" : "estimate", time: duration(days), effect, risk: risk.join(": "),
       fitsCompanyLimits: withinCash && withinOrderLimit, suggestedByRules: suggested, ...(quantity ? { quantity, delivery } : {}),
       ...(quantity && item.supplier ? { requestForSupplier: `Quote for ${item.supplier.sku}, ${quantity} ${item.unit}, ${delivery} delivery.` } : {}),
     })),
@@ -60,7 +60,7 @@ export function responseFacts(session, rule) {
 export function factsToCheck(session) {
   const rules = session.company.rules.map(({ id }) => id);
   const compared = rules.map((rule) => responseFacts(session, rule).responses ?? []).flat();
-  return knownFacts([floorFacts(session), rules.map((rule) => problemFacts(session, rule)), session.problems.map(({ quotes }) => quotes)], compared);
+  return knownFacts([floorFacts(session), rules.map((rule) => problemFacts(session, rule))], compared, session.problems.map(({ quotes }) => quotes));
 }
 
 /**

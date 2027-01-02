@@ -92,12 +92,13 @@ describe("built sites", () => {
     const { tools } = await json("buyer/countersign.network.json");
     const toolsOf = Object.fromEntries(tools.filter((agent) => agent.instructions).map((agent) => [agent.name, agent.tools]));
     assert.deepEqual(toolsOf, {
-      floor_lead: ["website_read_floor", "website_show_problem", "investigator", "fixer"],
+      floor_lead: ["website_read_floor", "website_show_problem", "investigator", "fixer", "supplier_price"],
       investigator: ["website_read_problem"],
-      fixer: ["website_compare_fixes", "website_use_quote", `${origins.supplier}/harbour_wholesale`],
+      fixer: ["website_compare_fixes"],
+      supplier_price: ["website_compare_fixes", "website_use_quote", `${origins.supplier}/harbour_wholesale`],
     });
     // Nothing private is sent to the supplier beside the text.
-    assert.deepEqual(tools.filter((agent) => agent.allow).map(({ name, allow }) => [name, allow]), [["fixer", { from_downstream: { sly_data: ["supplier_quote"] } }]]);
+    assert.deepEqual(tools.filter((agent) => agent.allow).map(({ name, allow }) => [name, allow]), [["supplier_price", { from_downstream: { sly_data: ["supplier_quote"] } }]]);
     const code = await readFile(path.join(ROOT, "sites/buyer/site-actions.js"), "utf8");
     assert.deepEqual([...code.matchAll(/do: "(\w+)"/g)].map(([, step]) => step).sort(), ["investigate", "quote"]);
   });

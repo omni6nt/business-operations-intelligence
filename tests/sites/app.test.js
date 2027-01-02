@@ -396,7 +396,7 @@ describe("the sites in Chrome", { skip }, () => {
       assert.equal(error, undefined);
       assert.equal(cards.length, 1);
       assert.match(cards[0], /Quote for RICE-001, 40 bags, urgent delivery\./);
-      assert.deepEqual(new Set(model.requests.map(({ agent }) => agent)), new Set(["lead", "investigator", "fixer", "supplier"]));
+      assert.deepEqual(new Set(model.requests.map(({ agent }) => agent)), new Set(["lead", "investigator", "fixer", "buyer", "supplier"]));
       const seen = await view();
       assert.deepEqual([seen.view, seen.status], ["problem", "investigated"]);
       assert.match(seen.text, /₦1,570,000\s*Supplier's price/);
@@ -461,7 +461,7 @@ describe("the sites in Chrome", { skip }, () => {
       await open("floor", "supermarket", { assistant: true });
       await askAssistant(page, "Get a price");
       assert.ok(!/Supplier's price/.test((await view()).text));
-      assert.match(model.requests.filter(({ agent }) => agent === "fixer").at(-1).results.at(-1), /does not match/);
+      assert.match(model.requests.filter(({ agent }) => agent === "buyer").at(-1).results.at(-1), /does not match/);
     });
   });
 
@@ -516,9 +516,14 @@ describe("the sites in Chrome", { skip }, () => {
     await page.run(() => document.querySelector("#samples button").click());
     await page.until(() => document.querySelector("#samples").hidden && document.querySelectorAll(".ns-msg").length > 1, "the question in the chat");
     await page.until(() => /What needs my attention first/.test(document.querySelector("#ns-msgs").innerText), "the question's own words");
+    const quick = () => page.run(() => document.querySelector("#quick").getBoundingClientRect().height > 0);
+    assert.equal(await quick(), false, "the chat has the whole panel");
     // Say no to the supplier, and let the turn finish, so that none of its requests arrives during the next test.
     await page.until(() => { const no = document.querySelector('.ns-consent button[data-d="decline"]'); no?.click(); return no; }, "the consent card");
     await page.until(() => !document.querySelector('.ns-inputbar[data-turn-active="true"]'), "the end of the turn");
+    await page.run(() => [...document.querySelectorAll("#agent-app button")].find((node) => node.textContent.trim() === "New chat").click());
+    assert.equal(await quick(), true);
+    assert.equal(await page.run(() => document.querySelector("#samples").hidden), false);
   });
   test("with nobody paying for AI, the whole site works and the chat offers the visitor's own account", async () => {
     const folder = await mkdtemp(path.join(tmpdir(), "countersign-own-"));
