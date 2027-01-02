@@ -5,7 +5,8 @@
 // identity, which needs no stored secret. With none of them it says that AI is resting, and
 // everything else on the site still works.
 const MODEL = "alibaba/qwen3.8-flash";
-const CLOUDFLARE_MODEL = "@cf/zai-org/glm-4.7-flash";
+/** Small models inside Cloudflare's free daily allowance, at similar prices. The first one answers. */
+const CLOUDFLARE_MODELS = ["@cf/zai-org/glm-4.7-flash", "@cf/qwen/qwen3-30b-a3b-fp8", "@cf/google/gemma-4-26b-a4b-it"];
 const OTARI = "https://api.otari.ai/api/v1";
 const OTARI_EU = "https://eu.api.otari.ai/api/v1";
 const GATEWAY = "https://ai-gateway.vercel.sh/v1";
@@ -37,7 +38,7 @@ export function provider(headers, env) {
   if (otari) return { url: otari.startsWith("otk_v1_eu_") ? OTARI_EU : OTARI, key: otari };
   const account = env.CLOUDFLARE_ACCOUNT_ID?.trim();
   const token = env.CLOUDFLARE_API_TOKEN?.trim();
-  if (token && /^[0-9a-f]{32}$/.test(account ?? "")) return { url: `https://api.cloudflare.com/client/v4/accounts/${account}/ai/v1`, key: token, model: CLOUDFLARE_MODEL };
+  if (token && /^[0-9a-f]{32}$/.test(account ?? "")) return { url: `https://api.cloudflare.com/client/v4/accounts/${account}/ai/v1`, key: token, models: CLOUDFLARE_MODELS };
   const key = env.AI_GATEWAY_API_KEY || headers["x-vercel-oidc-token"] || env.VERCEL_OIDC_TOKEN;
   return key ? { url: GATEWAY, key } : null;
 }
@@ -67,11 +68,12 @@ export async function answerChat({ headers, body, origins, env, now = Date.now()
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${paying.key}` },
     // Only these fields go on, so a visitor cannot choose a dearer model or a longer answer.
-    body: JSON.stringify({ model: paying.model ?? MODEL, messages: body.messages, stream: true, max_tokens: MOST_TOKENS, ...(Array.isArray(body.tools) && body.tools.length ? { tools: body.tools, tool_choice: "auto" } : {}) }),
+    // Without "thinking", a small model answers faster and does not spend its whole length on it.
+    body: JSON.stringify({ model: paying.models ? paying.models.find((name) => name === body.model) ?? paying.models[0] : MODEL, ...(paying.models ? { chat_template_kwargs: { enable_thinking: false } } : {}), messages: body.messages, stream: true, max_tokens: MOST_TOKENS, ...(Array.isArray(body.tools) && body.tools.length ? { tools: body.tools, tool_choice: "auto" } : {}) }),
   }).catch(() => null);
   if (!reply?.ok || !reply.body) {
     console.error("AI provider refused:", reply?.status ?? "no answer");
-    return say(reply?.status === 429 ? 429 : 502, "The AI did not answer. The quick answers still work. Try again in a minute.");
+    return say(reply?.status === 429 ? 429 : 502, reply?.status === 429 ? "The free AI is busy, or used up for today. The quick answers still work." : "The AI did not answer. The quick answers still work. Try again in a minute.");
   }
   return { status: 200, stream: reply.body };
 }

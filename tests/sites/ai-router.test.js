@@ -63,7 +63,10 @@ test("a Cloudflare account pays with its own model, and only when both parts are
   const env = { CLOUDFLARE_ACCOUNT_ID: "a".repeat(32), CLOUDFLARE_API_TOKEN: "token" };
   const paying = provider({}, env);
   assert.equal(paying.url, `https://api.cloudflare.com/client/v4/accounts/${"a".repeat(32)}/ai/v1`);
-  assert.match(paying.model, /^@cf\//);
+  const choice = async (model) => JSON.parse((await call({ env, body: { ...body, model } })).sent[0].options.body);
+  assert.equal((await choice("@cf/openai/gpt-oss-120b")).model, paying.models[0]);
+  assert.equal((await choice(paying.models[1])).model, paying.models[1]);
+  assert.deepEqual((await choice("any")).chat_template_kwargs, { enable_thinking: false });
   assert.equal(provider({}, { ...env, CLOUDFLARE_ACCOUNT_ID: "../evil" }), null);
   assert.equal(provider({}, { CLOUDFLARE_API_TOKEN: "token" }), null);
   assert.equal(await canAnswer({}, env), true);

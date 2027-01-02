@@ -7,10 +7,11 @@ export class ScriptedModel {
    * @param options.fix The fix to get a price for.
    * @param options.ask What the fixer sends to the supplier.
    * @param options.quoteFor What the supplier's agent quotes.
+   * @param options.say What the lead answers, in place of its results.
    * @param options.extra Extra calls that the lead tries first, such as a tool it does not have.
    */
-  constructor({ problem = "rice-cover", fix = "order-40-urgent", ask = "Quote for RICE-001, 40 bags, urgent delivery.", quoteFor = { sku: "RICE-001", quantity: 40, deliveryType: "urgent" }, extra = [] } = {}) {
-    Object.assign(this, { problem, fix, ask, quoteFor, extra });
+  constructor({ problem = "rice-cover", fix = "order-40-urgent", ask = "Quote for RICE-001, 40 bags, urgent delivery.", quoteFor = { sku: "RICE-001", quantity: 40, deliveryType: "urgent" }, extra = [], say = null } = {}) {
+    Object.assign(this, { problem, fix, ask, quoteFor, extra, say });
     this.requests = [];
   }
 
@@ -24,6 +25,7 @@ export class ScriptedModel {
     this.requests.push({ agent, tools, results, raw: JSON.stringify(body) });
     const step = this.steps(agent).find((calls) => calls.some(([name]) => !done.includes(name)));
     if (step) return { calls: step };
+    if (agent === "lead" && this.say) return { text: this.say };
     return { text: `[${agent}] ${results.join(" ").slice(0, 1500)}` };
   }
 

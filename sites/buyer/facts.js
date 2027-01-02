@@ -1,6 +1,7 @@
 // What may be said about a company's problems: by the quick answers, and to the AI agents.
 // Everything comes from the session, so nothing here can disagree with the page. Agents never
 // get cash, budget or limit amounts: only whether something fits.
+import { knownFacts } from "./lib/core/check-answer.js";
 import { explain } from "./lib/core/respond.js";
 import { isOpen, STATUS } from "./lib/workflow.js";
 import { brief, duration, money } from "./parts.js";
@@ -46,13 +47,35 @@ export function responseFacts(session, rule) {
   const responses = session.responses(rule);
   if (!responses.length) return { ok: false, reason: "There is nothing to compare: this check does not fail on current records." };
   return {
-    ok: true, decidedBy: "a person, on the page", ...(item.supplier ? { supplierProductCode: item.supplier.sku } : {}),
+    ok: true, decidedBy: "a person, on the page", ...(item.supplier ? { supplierProductCode: item.supplier.sku } : {}), suggestedFix: responses.find(({ suggested }) => suggested)?.id ?? null,
     responses: responses.map(({ id, label, cost, days, effect, risk, withinCash, withinOrderLimit, suggested, quoteId, quantity, delivery }) => ({
       id, label, ...(isPrivate ? {} : { costNGN: cost }), basis: quoteId ? "supplier's quote" : "estimate", time: duration(days), effect, risk: risk.join(": "),
       fitsCompanyLimits: withinCash && withinOrderLimit, suggestedByRules: suggested, ...(quantity ? { quantity, delivery } : {}),
+      ...(quantity && item.supplier ? { requestForSupplier: `Quote for ${item.supplier.sku}, ${quantity} ${item.unit}, ${delivery} delivery.` } : {}),
     })),
   };
 }
+
+/** Everything an agent may have read, for checking what it then says. It holds no private amount. */
+export function factsToCheck(session) {
+  const rules = session.company.rules.map(({ id }) => id);
+  const compared = rules.map((rule) => responseFacts(session, rule).responses ?? []).flat();
+  return knownFacts([floorFacts(session), rules.map((rule) => problemFacts(session, rule)), session.problems.map(({ quotes }) => quotes)], compared);
+}
+
+/**
+ * The one entry that an agent's words point to, or null. Models shorten and misspell ids,
+ * and a word in common is enough when only one entry has it. A tie is null, so nothing is ever guessed between two.
+ */
+export function pointedTo(text, entries) {
+  const wordsOf = (value) => new Set(String(value).toLowerCase().split(/[^a-z0-9]+/).map((word) => word.replace(/s$/, "")).filter((word) => word.length > 1));
+  const exact = entries.find(({ id }) => id === String(text).trim());
+  if (exact) return exact.id;
+  const asked = wordsOf(text);
+  const scored = entries.map(({ id, words }) => ({ id, score: [...wordsOf(`${id} ${words}`)].filter((word) => asked.has(word)).length })).sort((a, b) => b.score - a.score);
+  return scored[0]?.score > 0 && scored[0].score !== scored[1]?.score ? scored[0].id : null;
+}
+export const problemIds = (session) => session.company.rules.map((rule) => ({ id: rule.id, words: session.company.items.find(({ id }) => id === rule.item)?.name ?? "" }));
 
 /** Answers that need no AI. Each is worked out from the records when it is asked. */
 export function quickQuestions(session, rule) {

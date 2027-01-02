@@ -3,7 +3,8 @@
 import { app, go, onChange, toast } from "./app.js";
 import { SITE_PAYS_FOR_AI } from "./config.js";
 import { guardConsent } from "./consent.js";
-import { quickQuestions } from "./facts.js";
+import { factsToCheck, quickQuestions } from "./facts.js";
+import { checkAnswer } from "./lib/core/check-answer.js";
 import { $, button, h } from "./parts.js";
 
 const panel = $("#ask");
@@ -44,6 +45,20 @@ async function drawSamples() {
   place.hidden = false;
 }
 
+/** Code reads every answer before the owner does, and leaves out what the records do not hold. */
+function checkAnswers(engine) {
+  const runTurn = engine.runTurn.bind(engine);
+  engine.runTurn = async (question, options) => {
+    const result = await runTurn(question, options);
+    const { text, leftOut, figures } = checkAnswer(result.text, factsToCheck(app.session));
+    const last = engine.history.at(-1);
+    if (last?.role === "assistant") last.content = last.content.replace(result.text, text);
+    const count = leftOut.length === 1 ? "1 sentence was" : `${leftOut.length} sentences were`;
+    const note = leftOut.length ? `${count} left out: the records do not back ${leftOut.length === 1 ? "it" : "them"} up.` : figures ? "Its figures were checked against the records." : "";
+    return { ...result, text: !text && leftOut.length ? "The AI's answer did not match the records, so it is not shown. Try again, or use the quick answers above." : [text, note && `*${note}*`].filter(Boolean).join("\n\n") };
+  };
+}
+
 /** Start the official runtime. The rest of the page never waits for it. */
 export async function startAssistant() {
   const status = $("#assistant-status");
@@ -51,6 +66,7 @@ export async function startAssistant() {
     const { boot } = await import("./runtime/index.js");
     const { engine } = await boot("#agent-app", { originUrl: new URL("./", import.meta.url).href, sandboxWorkerUrl: new URL("./runtime/sandbox-worker.js", import.meta.url).href });
     guardConsent(engine, (reason) => toast(`The agents' request to the supplier was stopped, because ${reason}.`, "failed"));
+    checkAnswers(engine);
     const hello = $("#agent-app .ns-msg.bot");
     if (hello && SITE_PAYS_FOR_AI) hello.textContent = "Ask why something is wrong, what could fix it, or what the supplier would charge. You will be asked before anything leaves this page.";
     if (!SITE_PAYS_FOR_AI) {

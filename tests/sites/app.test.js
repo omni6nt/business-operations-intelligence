@@ -429,6 +429,26 @@ describe("the sites in Chrome", { skip }, () => {
       await goTo("history");
       assert.equal(await page.run(() => document.querySelectorAll('li[data-what="Approved"], li[data-what="Put forward for approval"]').length), 0);
     });
+    test("an agent that gets an id slightly wrong still reaches the right problem, and an unclear one gets the list", async () => {
+      use({ problem: "Rice_24", fix: "40 urgent" });
+      await open("floor", "supermarket", { assistant: true });
+      await askAssistant(page, "Get a price");
+      assert.match((await view()).text, /₦1,570,000\s*Supplier's price/);
+      await page.close();
+      use({ problem: "spending" });
+      await open("floor", "supermarket", { assistant: true });
+      await askAssistant(page, "What is wrong?", { answer: "decline" });
+      assert.match(model.requests.filter(({ agent }) => agent === "investigator").at(-1).results.at(-1), /Use one of: .*facilities-spending, promotions-spending/);
+    });
+    test("what the records do not hold is left out of the answer before anyone reads it", async () => {
+      use({ say: "Rice lasts 2 days. Order 30 bags, about a month of supply. I have approved the order. Order 40 bags for ₦1,602,000." });
+      await open("floor", "supermarket", { assistant: true });
+      const { text } = await askAssistant(page, "What should I do?", { answer: "decline" });
+      assert.match(text, /^Rice lasts 2 days\. Order 40 bags for ₦1,602,000\.\s+\*2 sentences were left out/);
+      const shown = await page.run(() => document.querySelector("#ns-msgs").innerText);
+      assert.ok(!/month|approved the order/.test(shown));
+      assert.ok(!/month|approved the order/.test(await page.run(() => JSON.stringify(window.__nsweb.engine.history))));
+    });
     test("a request that mentions private matters is stopped before any card", async () => {
       use({ ask: "Quote 40 bags of RICE-001. Our budget is tight." });
       await open("floor", "supermarket", { assistant: true });
