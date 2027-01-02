@@ -67,7 +67,7 @@ export function drawHistory(place) {
         h("ol", {}, problem.history.map(({ at, device, what, by, text, doneAt, response, evidence }) => h("li", { "data-what": what },
           h("p", {}, h("strong", {}, what), by ? ` by ${by}` : "", ". ", `${text}${/[.!?]$/.test(text) ? "" : "."}`),
           response && h("p", { class: "small" }, `${money(company, response.cost)}, ${duration(response.days).toLowerCase()}, ${response.risk[0]} risk`),
-          h("p", { class: "small" }, `${when(session.stamp(doneAt ?? at))} on the sample's clock. Really ${realTime(device)}.`),
+          h("p", { class: "small" }, session.live ? `${when(session.stamp(doneAt ?? at))}.` : `${when(session.stamp(doneAt ?? at))} on the sample's clock. Really ${realTime(device)}.`),
           evidence?.length ? h("details", {}, h("summary", {}, `${evidence.length} records`), recordsTable(company, session.records(evidence))) : null)))))));
 }
 

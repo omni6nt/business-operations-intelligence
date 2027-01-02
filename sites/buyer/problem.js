@@ -2,10 +2,11 @@
 // session for a step, and the session decides whether it may be taken.
 import { act, app, go, itemOf, problemOf, refresh, toast, ui } from "./app.js";
 import { chart } from "./charts.js";
+import { SITE_PAYS_FOR_AI } from "./config.js";
 import { explain, quoteRequest, waysFor } from "./lib/core/respond.js";
 import { askPrice, sendOrder, whatsApp } from "./messages.js";
 import { askForNote, askForQuote, supplierOf } from "./supplier.js";
-import { button, duration, field, h, inUnit, money, realTime, recordsTable, toneOf, TONES, valuesOf, when } from "./parts.js";
+import { button, duration, field, h, inUnit, money, recordsTable, toneOf, TONES, validFor, valuesOf, when } from "./parts.js";
 import { recordForm } from "./views.js";
 
 const STEPS = ["Look", "Choose", "Countersign", "Do it", "Prove it"];
@@ -68,7 +69,7 @@ function choose({ session, company, rule, result, item, problem }) {
   const quote = picked.quoteId && problem.quotes[picked.id];
   return [
     failed && h("p", { class: "warning" }, `${failed.what}. ${failed.text}`),
-    quote?.told && h("div", { class: "quoted" }, h("h3", {}, `What ${quote.supplier} told you`), h("p", {}, `${money(company, quote.total)} for ${quote.quantity} ${item.unit}, in ${duration(quote.leadTimeDays)}. Good until ${realTime(quote.validUntil)}.`), h("p", { class: "small" }, "Somebody typed this in, and nothing was ordered.")),
+    quote?.told && h("div", { class: "quoted" }, h("h3", {}, `What ${quote.supplier} told you`), h("p", {}, `${money(company, quote.total)} for ${quote.quantity} ${item.unit}, in ${duration(quote.leadTimeDays)}. This price is ${validFor(quote.validUntil)}.`), h("p", { class: "small" }, "Somebody typed this in, and nothing was ordered.")),
     quote && !quote.told && exchange({ company, item, supplier, quote, by: problem.history.findLast(({ what }) => what === "Supplier quoted").by }),
     chart({ company, item, result, response: picked }),
     h("div", { class: "options", role: "radiogroup", "aria-label": "Fixes" }, responses.map((response) => h("label", { class: "option", "data-response": response.id, "data-risk": response.risk[0], "data-fits": fitsLimits(response) },
@@ -81,6 +82,7 @@ function choose({ session, company, rule, result, item, problem }) {
     h("div", { class: "actions" },
       button("Take this to countersign", () => { ui.picked = null; act({ do: "propose", rule, response: picked.id }); }, { class: "primary", disabled: !fitsLimits(picked) }),
       request && button(quote ? "Ask for a new price" : `Ask ${supplier.name} for its price`, (event) => getQuote({ item, request, rule, response: picked, trigger: event.currentTarget }), { id: "get-quote" }),
+      request && !quote && SITE_PAYS_FOR_AI && button("Or have the AI agents ask", () => document.dispatchEvent(new CustomEvent("ask-agents", { detail: `Get the supplier's price for the best fix for ${item.name}` })), { id: "agents-ask" }),
       byHand && whatsApp("Ask your supplier on WhatsApp", askPrice(item, picked), { phone: item.phone })),
     byHand && priceForm({ rule, item, response: picked, quote, company }),
   ];
@@ -98,7 +100,7 @@ const priceForm = ({ rule, item, response, quote, company }) => h("details", { c
 /** What the two websites said to each other. */
 const exchange = ({ company, item, supplier, quote, by }) => h("div", { class: "quoted" }, h("h3", {}, "Two websites just talked"),
   h("dl", {}, h("dt", {}, "Countersign asked"), h("dd", {}, `A price for ${quote.quantity} ${item.unit} (${quote.sku}), ${quote.deliveryType} delivery`),
-    h("dt", {}, `${by} answered`), h("dd", {}, `${money(company, quote.total)}, in ${duration(quote.leadTimeDays)}. Quote ${quote.quoteId}, good until ${realTime(quote.validUntil)}`)),
+    h("dt", {}, `${by} answered`), h("dd", {}, `${money(company, quote.total)}, in ${duration(quote.leadTimeDays)}. Quote ${quote.quoteId}, ${validFor(quote.validUntil)}`)),
   h("p", { class: "small" }, "Nothing was ordered, and nothing else about this company was sent. ", supplier && h("a", { href: supplier.link, target: "_blank", rel: "noopener" }, `Visit ${supplier.name}`)));
 
 async function getQuote({ item, request, rule, response, trigger }) {
@@ -191,7 +193,7 @@ function prove({ session, company, rule, item, problem, result }) {
     ready ? h("div", { class: "actions" }, button("Check the result", () => check(rule), { class: "primary" }))
       : recorded && supplier && !claim ? h("div", { class: "actions" }, button(`Ask ${supplier.name} what it delivered`, (event) => getNote({ item, response, rule, trigger: event.currentTarget }), { class: "primary", id: "get-note" }))
       : recorded && byHand && !claim ? paperForm({ rule, item, response, supplier: byHand.supplier })
-      : real ? [arrival({ session, rule, item, problem, missing }), h("details", {}, h("summary", {}, "Try it with made-up records instead"), h("p", { class: "small" }, "They are marked as a simulation, and they stay in this shop's records."), h("div", { class: "actions" }, missing ? button("The missing ones arrive", () => next("rest")) : [button("It goes to plan", () => next(true)), button("Something goes wrong", () => next(false))]))]
+      : real ? arrival({ session, rule, item, problem, missing })
       : missing ? [h("div", { class: "simulate" }, h("h2", {}, "See what happens next"), h("p", {}, "Call the supplier. In this demonstration, you can let the missing ones arrive."), h("div", { class: "actions" }, button("The missing ones arrive", () => next("rest"), { class: "primary" }))), h("details", {}, h("summary", {}, "Or add the records yourself"), recordForm({ only: item.id, done: refresh }))]
       : [h("div", { class: "simulate" }, h("h2", {}, "See what happens next"), h("p", {}, "Move the clock forward with made-up records. They are marked as a simulation, and the rule treats them like any others."), h("div", { class: "actions" }, button("It goes to plan", () => next(true), { class: "primary" }), ways.includes("short") && button("A few are missing", () => next("short")), button("Something goes wrong", () => next(false)))),
         h("details", {}, h("summary", {}, "Or add the records yourself"), recordForm({ only: item.id, done: refresh }))],

@@ -97,7 +97,7 @@ export const stockShortage = {
         id, kind: "order", label: `Order ${quantity} ${item.unit}, ${terms.name.toLowerCase()} delivery`,
         cost, days: arrives, quantity, delivery, ...(quote ? { quoteId: quote.quoteId } : {}), ...fits(company, cost, committed), shouldWork: inTime && lasts,
         effect: `${inTime ? "Arrives before stock runs out" : "Arrives after stock runs out"}, and then lasts ${round(cover, 1)} days.`,
-        risk: !inTime ? ["high", "Stock runs out first."] : !lasts ? ["high", "The rule would still fail."]
+        risk: !inTime ? ["high", "Stock runs out first."] : !lasts ? ["high", cover <= slowestDeliveryDays ? "Runs low again before a normal delivery could come." : "Less than your minimum cover."]
           : spare < 1 ? ["medium", "Less than a day to spare."] : ["low", "More than a day to spare."],
       };
     });

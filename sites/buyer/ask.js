@@ -19,6 +19,20 @@ opener.addEventListener("click", () => toggle(!document.body.hasAttribute("data-
 $("#ask-close").addEventListener("click", () => toggle(false));
 panel.addEventListener("keydown", (event) => { if (event.key === "Escape") toggle(false); });
 
+/** Another part of the page can put a question to the agents, once the chat is ready. */
+document.addEventListener("ask-agents", ({ detail }) => {
+  toggle(true);
+  const input = $("#ns-input");
+  if (!input || $("#ns-send").textContent.trim() !== "Send") return toast("The agents are not ready yet. Try again in a moment.");
+  return send(detail);
+});
+function send(question) {
+  const input = $("#ns-input");
+  input.value = question;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  $("#ns-send").click();
+  $("#samples").hidden = true;
+}
 let asked = null;
 function drawQuick() {
   if (!app.session) return;
@@ -35,13 +49,7 @@ onChange(drawQuick);
 async function drawSamples() {
   const { networks } = await fetch(new URL("./agent-manifest.json", import.meta.url)).then((response) => response.json());
   const place = $("#samples");
-  place.replaceChildren(...networks[0].sample_queries.map((question) => button(question, () => {
-    const input = $("#ns-input");
-    input.value = question;
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    $("#ns-send").click();
-    place.hidden = true;
-  })));
+  place.replaceChildren(...networks[0].sample_queries.map((question) => button(question, () => send(question))));
   place.hidden = false;
 }
 
@@ -60,7 +68,7 @@ function checkAnswers(engine) {
     if (last?.role === "assistant") last.content = last.content.replace(result.text, text);
     if (!text) delete document.body.dataset.chatting;
     const count = leftOut.length === 1 ? "1 sentence was" : `${leftOut.length} sentences were`;
-    const note = leftOut.length ? `${count} left out: the records do not back ${leftOut.length === 1 ? "it" : "them"} up.` : figures ? "Its figures were checked against the records." : "";
+    const note = leftOut.length ? `${count} left out: the records do not back ${leftOut.length === 1 ? "it" : "them"} up.` : figures ? "Its figures were checked against the records. The wording is the AI's own." : "";
     return { ...result, text: !text && leftOut.length ? "The AI's answer did not match the records, so it is not shown. Try again, or use the quick answers above." : [text, note && `*${note}*`].filter(Boolean).join("\n\n") };
   };
 }

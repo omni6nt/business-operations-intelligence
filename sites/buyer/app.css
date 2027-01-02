@@ -291,6 +291,8 @@ aside .setting { grid-template-columns: 1fr 138px 40px; }
 #assistant { display: flex; flex: 1; flex-direction: column; min-height: 420px; }
 #assistant-status { padding: 12px 22px 6px; font-size: 14px; color: var(--ink-soft); }
 #samples { padding: 4px 22px 12px; }
+/* Every request is asked about, so the official card must not offer otherwise. */
+.ns-consent button[data-d="always"] { display: none !important; }
 /* Once the talking starts, the chat gets the whole panel. "New chat" brings the questions back. */
 [data-chatting] :is(#quick, #samples, #assistant-status) { display: none; }
 #agent-app { --ns-primary: #1c2a78; --ns-accent: #1c2a78; --ns-fg: #1c2a78; --ns-muted: #4c5891; --ns-border: #c6cfec; --ns-bg: #fff; --ns-panelbg: #fff; --ns-msgbg: #f1f4fd; --ns-font: Archivo, system-ui, sans-serif; display: flex; flex: 1; flex-direction: column; min-height: 0; }
@@ -350,3 +352,5 @@ body[data-view="problem"] #toast { max-width: calc(38% - 48px); }
   #toast, body[data-view="problem"] #toast { left: 12px; top: 12px; bottom: auto; max-width: calc(100% - 24px); }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+/* On a phone, a bar of buttons must not cover the fixes. The first one stays in reach, and the rest scroll with the page. */
+@media (max-width: 880px) { #problem[data-step="1"] .pane > .actions { position: static; } }

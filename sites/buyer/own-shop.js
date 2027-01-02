@@ -34,7 +34,7 @@ export function openOwnShop() {
       const now = new Date().toISOString();
       await useOwnCompany(made.sample, { sheet: where && { ...where, about, table: made.table, readAt: now, changedAt: now } });
       dialog.close();
-      return toast(`${made.products} ${made.products === 1 ? "product" : "products"} checked, from ${made.days} days of sales.`);
+      return toast(`${made.products} ${made.products === 1 ? "product" : "products"} checked, from ${made.days} days of sales.${made.ignored.length ? ` Not used: ${made.ignored.join(", ")}.` : ""}`);
     } catch (error) { return refuse([error.message]); } finally { send.disabled = false; }
   } },
   h("div", { class: "switch", role: "radiogroup", "aria-label": "Where your stock list is" }, WAYS.map(([value, label]) => h("label", {}, h("input", { type: "radio", name: "way", value, checked: value === "paste", onchange: () => choose(value) }), h("span", {}, label)))),

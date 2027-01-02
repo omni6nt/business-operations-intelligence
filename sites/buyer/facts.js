@@ -60,11 +60,19 @@ export function responseFacts(session, rule) {
   };
 }
 
+/** The steps that were really taken, in any problem, for checking what an agent says has happened. */
+const stepsTaken = (session) => [
+  session.problems.some(({ approval }) => approval) && "approved", session.problems.some(({ action }) => action) && "acted",
+  session.typed.some(({ type }) => type === "delivery") && "delivered", session.problems.some(({ status }) => status === "resolved") && "resolved",
+].filter(Boolean);
 /** Everything an agent may have read, for checking what it then says. It holds no private amount. */
 export function factsToCheck(session) {
   const rules = session.company.rules.map(({ id }) => id);
   const compared = rules.map((rule) => responseFacts(session, rule).responses ?? []).flat();
-  return knownFacts([floorFacts(session), rules.map((rule) => problemFacts(session, rule))], compared, session.problems.map(({ quotes }) => quotes));
+  const { items } = session.company;
+  // Records hold bare numbers, so say what each one counts.
+  const counted = session.records(null).flatMap(({ item, value }) => { const { kind, unit } = items.find(({ id }) => id === item); return kind === "budget" || value === undefined ? [] : [`${value} ${unit}`]; });
+  return knownFacts([floorFacts(session), counted.join(". "), rules.map((rule) => problemFacts(session, rule))], compared, session.problems.map(({ quotes }) => quotes), { units: [...new Set(items.map(({ unit }) => unit))], done: stepsTaken(session) });
 }
 
 /** An agent's words with names in place of ids, and money as the page writes it. */

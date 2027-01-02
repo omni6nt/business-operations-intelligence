@@ -20,7 +20,16 @@ const ISO = /\b\d{4}-(\d\d)-(\d\d)(?:T(\d\d:\d\d))?[\d:.]*(?:Z|[+-]\d\d:\d\d)?/g
 const CLOCK = /\b\d{1,2}:\d\d\b/g;
 const CODE = /\b[A-Z]{2,}[A-Z0-9]*(?:-[A-Z0-9]+)+\b/g;
 const PLAIN = new RegExp(String.raw`(\p{Sc})?(?<![\p{L}\d_.])(${number})(?![\p{L}\d_])(?:\s*(million|thousand)\b)?(\s*%)?`, "giu");
-const DID = /\b(?:I|we)(?:['’]ve| have| had|['’]ll| will)?(?:\s+(?:now|just|already|also|successfully))*\s+(?:approved?|ordered|order|placed?|assigned?|closed?|paid|pay|booked?|countersign(?:ed)?|resolved?)\b|\b(?:order|payment) (?:has been|was|is) (?:placed|made|sent|confirmed)\b/i;
+// What a sentence can claim has happened. Each is shown only when the session holds that step.
+const CLAIMS = {
+  approved: /\b(?:approved|countersigned|authori[sz]ed|signed (?:\w+ )?off|go-ahead)\b(?!\s+(?:limits?|budgets?|amounts?|spending|maximum|fix(?:es)?|responses?|orders?|suppliers?|quantity|\d))/i,
+  acted: /\b(?:ordered|purchased|bought|paid|booked|assigned|dispatched|shipped|in transit|on (?:its|the|their) way|carried out|gone ahead|went ahead|placed (?:\w+ )?order|order (?:\w+ ){0,3}(?:placed|sent|made|confirmed|submitted|went through))\b/i,
+  delivered: /\b(?:delivered|arrived|received|restocked|replenished|came in|come in)\b(?!\s+(?:in|within)\b)/i,
+  resolved: /\b(?:resolved|solved|proven|proved|sorted|taken care of|all set|(?:is|are|been|now|already|['’]s) (?:now |already )?(?:fixed|closed|done|complete|completed))\b/i,
+};
+/** Words that make it a rule, a plan or a denial, and not a claim. */
+const NOT_CLAIMED = /\b(?:not|never|no|nobody|nothing|none|cannot|only|must|can|could|should|would|will|may|might|needs?|if|once|until|before|whether|unless|without|yet|await(?:s|ing)?|to be|decide)\b|n['’]t\b/i;
+const MYSELF = /\b(?:I|we)\b(?!.*\b(?:cannot|not|never|only)\b)(?!.*n['’]t\b).*\b(?:approved?|countersign(?:ed)?|ordered|order|placed?|assigned?|closed?|paid|pay|booked?|resolved?|signed)\b/i;
 
 /** Take every match of a pattern out of the text, and hand each to a function. */
 function pull(text, pattern, use) {
@@ -49,6 +58,12 @@ function collect(text) {
     dates: new Set(dates), clocks: new Set(clocks), codes: new Set(codes), numbers: new Set(numbers.map(({ value }) => value)),
   };
 }
+/** Numbers with what they count, such as "24 bags" and "6.3 °C". */
+function measuresIn(text, units) {
+  const names = units.map((unit) => unit.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/s$/i, "s?"));
+  const pattern = new RegExp(`(?<![\\w.])(${number})\\s*(${["°\\s?[CF]", ...names].join("|")})(?!\\p{L})`, "giu");
+  return [...text.matchAll(pattern)].map(([, value, unit]) => `${toNumber(value)} ${unit.toLowerCase().replace(/\s/g, "").replace(/s$/, "")}`);
+}
 const textOf = (source) => (typeof source === "string" ? source : JSON.stringify(source) ?? "");
 const join = (...parts) => Object.fromEntries(["spans", "dates", "clocks", "codes", "numbers"].map((name) => [name, new Set(parts.flatMap((part) => [...part[name]]))]));
 
@@ -56,13 +71,15 @@ const join = (...parts) => Object.fromEntries(["spans", "dates", "clocks", "code
  * Everything the records say, ready to compare with.
  * @param sources The records, as text or data.
  * @param quotes What the supplier itself quoted.
+ * @param units What things are counted in, such as "bags", so that 4 days is never taken for 4 bags.
+ * @param done The steps that were really taken: "approved", "acted", "delivered", "resolved".
  * @param fixes Each possible fix, with its own `quantity` if it has one. Its figures belong to it alone.
  */
-export function knownFacts(sources, fixes = [], quotes = []) {
+export function knownFacts(sources, fixes = [], quotes = [], { units = [], done = [] } = {}) {
   const quoted = collect(quotes.map(textOf).join("\n"));
   const general = collect(sources.map(textOf).join("\n"));
   const own = fixes.map((fix) => ({ quantity: fix.quantity ?? null, facts: collect(textOf(fix)) }));
-  return { ...join(general, quoted, ...own.map(({ facts }) => facts)), general: join(general, quoted), own, quoted };
+  return { ...join(general, quoted, ...own.map(({ facts }) => facts)), general: join(general, quoted), own, quoted, units, done: new Set(done), measures: new Set(measuresIn([...sources, ...fixes, ...quotes].map(textOf).join("\n"), units)) };
 }
 /** A sentence about one quantity can use only that fix's figures, not another's. */
 function within(known, numbers) {
@@ -78,7 +95,9 @@ const GARBLED = /(?<![a-z\d])[\u2070-\u209c¹²³]/iu;
 
 /** Why a sentence cannot be shown, or null. */
 export function sentenceProblem(sentence, records) {
-  if (DID.test(sentence)) return "action";
+  if (MYSELF.test(sentence)) return "action";
+  if (!NOT_CLAIMED.test(sentence) && Object.entries(CLAIMS).some(([step, pattern]) => !records.done.has(step) && pattern.test(sentence))) return "action";
+  if (measuresIn(sentence, records.units).some((measure) => !records.measures.has(measure))) return "figure";
   if (GARBLED.test(sentence)) return "figure";
   const seen = figuresIn(sentence);
   const known = within(records, seen.numbers);

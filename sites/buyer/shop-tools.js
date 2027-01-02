@@ -69,7 +69,8 @@ export function followSheet() {
   if (readAt && Date.now() - Date.parse(readAt) > 30_000) readAgain();
 }
 
-const address = () => `${location.origin}${location.pathname}?company=${app.id}#floor`;
+/** Somebody else's phone does not hold this shop, so its link only opens the front page. */
+const address = () => `${location.origin}${location.pathname}${app.id === OWN ? "" : `?company=${app.id}#floor`}`;
 export function floorTools(needs) {
   const { session } = app;
   const sheet = app.id === OWN ? ownSheet() : null;

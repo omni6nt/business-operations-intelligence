@@ -8,11 +8,34 @@ const MOST_DAYS = 31;
 const COLUMNS = [
   ["name", /^(product|item|name|goods|description)s?\b/i],
   ["count", /^(in stock|stock|count|on hand|qty|quantity|left|balance)\b/i],
-  ["days", /(delivery|lead|arriv|restock)/i],
-  ["cost", /(price|cost)/i],
+  ["days", /^(?!.*(fee|cost|price)).*(delivery|lead|arriv|restock)/i],
+  // What it costs to buy comes before any other price. What it sells for is never the cost.
+  ["cost", /\b(cost|buy)/i],
+  ["cost", /^(?!.*(sell|sale|retail)).*price/i],
   ["unit", /^units?$/i],
   ["phone", /(phone|whatsapp|mobile)/i],
 ];
+const WEEK = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+const YEAR = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+/** A heading that names a past day: a weekday, a date, "Day 3" or "Yesterday". Nothing else is taken for sales. */
+const isDay = (heading) => /^(sun|mon|tue|wed|thu|fri|sat)[a-z]*\b/i.test(heading) || datesOf(heading).length > 0 || /^(d(ay)?\s*\d+|yesterday|\d+ days? ago)$/i.test(heading);
+/** The dates that a heading can mean, as numbers that sort. 04/01 can mean two. */
+function datesOf(heading) {
+  const iso = /\b(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})\b/.exec(heading);
+  if (iso) return [[+iso[1], +iso[2], +iso[3]]];
+  const named = /\b(\d{1,2})(?:st|nd|rd|th)?[\s-]+([a-z]{3})[a-z]*\b|\b([a-z]{3})[a-z]*[\s-]+(\d{1,2})(?:st|nd|rd|th)?\b/i.exec(heading);
+  const month = YEAR.indexOf((named?.[2] ?? named?.[3] ?? "").toLowerCase()) + 1;
+  if (month) return [[0, month, +(named[1] ?? named[4])]];
+  const short = /\b(\d{1,2})[-/.](\d{1,2})(?:[-/.]\d{2,4})?\b/.exec(heading);
+  return short ? [[0, +short[2], +short[1]], [0, +short[1], +short[2]]].filter(([, m, d]) => m >= 1 && m <= 12 && d >= 1 && d <= 31) : [];
+}
+/** Whether the days run from the newest to the oldest, which would turn every average round. */
+function runsBackwards(headings) {
+  const before = (a, b) => { const [x, y] = [datesOf(a), datesOf(b)]; if (!x.length || !y.length) return null; return x.every((one, way) => { const other = y[way] ?? y[0]; const gap = ((((one[1] - other[1]) * 31 + one[2] - other[2]) % 372) + 372) % 372; return gap > 0 && gap < 186; }); };
+  const week = (a, b) => { const [x, y] = [a, b].map((heading) => WEEK.indexOf(heading.slice(0, 3).toLowerCase())); return x < 0 || y < 0 ? null : (x - y + 7) % 7 === 1; };
+  const pairs = headings.slice(1).map((heading, index) => before(headings[index], heading) ?? week(headings[index], heading));
+  return pairs.length > 0 && pairs.every(Boolean);
+}
 /** A number that WhatsApp can open, or null. A local number gets its country code only where that is certain. */
 export function phoneFrom(text, currency) {
   const digits = String(text ?? "").replace(/\D/g, "");
@@ -60,13 +83,17 @@ export function companyFromTable(text, { name, currency, cash, cover = 3 }, { no
   const [heading = [], ...rows] = cellsOf(String(text));
   const where = {};
   for (const [key, pattern] of COLUMNS) {
+    if (where[key] !== undefined) continue;
     const at = heading.findIndex((cell, index) => pattern.test(cell) && !Object.values(where).includes(index));
     if (at >= 0) where[key] = at;
   }
   const problems = [];
   for (const [key, label] of [["name", "Product"], ["count", "In stock"], ["days", "Delivery days"], ["cost", "Cost each"]]) if (where[key] === undefined) problems.push(`There is no "${label}" column. The first row must hold the headings.`);
-  const sales = heading.map((_, index) => index).filter((index) => !Object.values(where).includes(index) && heading[index] !== "");
-  if (sales.length < 3) problems.push("Add at least 3 columns of daily sales, oldest first, ending with yesterday.");
+  const rest = heading.map((_, index) => index).filter((index) => !Object.values(where).includes(index) && heading[index] !== "");
+  const sales = rest.filter((index) => isDay(heading[index]));
+  const ignored = rest.filter((index) => !isDay(heading[index])).map((index) => heading[index]);
+  if (sales.length < 3) problems.push(`Add at least 3 columns of daily sales, oldest first, ending with yesterday. Name each one by its day or date, such as "Mon" or "4 Jan".${ignored.length ? ` These were not read as days: ${ignored.join(", ")}.` : ""}`);
+  else if (runsBackwards(sales.map((index) => heading[index]))) problems.push("The days run from newest to oldest. Put the oldest day first.");
   if (sales.length > MOST_DAYS) problems.push(`Use at most ${MOST_DAYS} days of sales.`);
   if (!rows.length) problems.push("Add at least one product under the headings.");
   if (rows.length > MOST_PRODUCTS) problems.push(`Use at most ${MOST_PRODUCTS} products.`);
@@ -95,6 +122,7 @@ export function companyFromTable(text, { name, currency, cash, cover = 3 }, { no
     });
     const known = sold.filter((number) => number !== null && !Number.isNaN(number));
     const perDay = known.length ? known.reduce((sum, number) => sum + number, 0) / known.length : 0;
+    if (perDay > 1000) problems.push(`${line}: ${round(perDay)} sold a day is more than this can handle. Check the numbers, or count in bigger units.`);
     const id = `product-${index + 1}`;
     const enough = (forDays) => Math.max(1, Math.ceil(perDay * forDays));
     // Two sizes to compare: enough to meet the rule again, and about a week more.
@@ -120,7 +148,7 @@ export function companyFromTable(text, { name, currency, cash, cover = 3 }, { no
     entries,
   };
   try { new Session(sample); } catch (error) { return { ok: false, problems: [error.message] }; }
-  return { ok: true, sample, products: items.length, days: sales.length, table: { headings: sales.map((index) => heading[index]), rows: table } };
+  return { ok: true, sample, products: items.length, days: sales.length, ignored, table: { headings: sales.map((index) => heading[index]), rows: table } };
 }
 
 const stampIn = (zone) => (time) => {

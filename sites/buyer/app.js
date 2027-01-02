@@ -132,7 +132,7 @@ function headline(needs) {
 function drawDockets() {
   const { needs, rest } = dockets();
   $("#dockets").replaceChildren(h("h1", {}, headline(needs)), h("div", { class: "list" }, needs.map(docket)),
-    rest.length ? h("details", { class: "fine", open: needs.length === 0 }, h("summary", {}, `${rest.length} ${rest.length === 1 ? "check is" : "checks are"} fine`), h("div", { class: "list" }, rest.map(docket))) : null,
+    ...(rest.length ? [h("details", { class: "fine", open: needs.length === 0 }, h("summary", {}, `${rest.length} ${rest.length === 1 ? "check is" : "checks are"} fine`), h("div", { class: "list" }, rest.map(docket)))] : []),
     button("Walk the floor again", walk, { class: "quiet" }), floorTools(needs));
 }
 
@@ -140,7 +140,7 @@ function drawDockets() {
 async function walk() {
   walking = true;
   const list = h("div", { class: "list" });
-  $("#dockets").replaceChildren(h("h1", {}, "The agents are on their round"), h("p", { class: "small" }, "Each check is a fixed rule, run on the records. No AI, so it never guesses."), list, button("Skip", () => { floor.stop(); walking = false; if (route().view === "floor") drawDockets(); }, { class: "quiet" }));
+  $("#dockets").replaceChildren(h("h1", {}, "Checking every department"), h("p", { class: "small" }, "Fixed rules find the problems, so nothing is guessed. The AI agents explain them, and ask suppliers for prices, when you say so."), list, button("Skip", () => { floor.stop(); walking = false; if (route().view === "floor") drawDockets(); }, { class: "quiet" }));
   await floor.look(null);
   const finished = await floor.walk((result) => { if (result.state !== "passes") list.append(docket(result)); });
   if (!finished && !walking) return;

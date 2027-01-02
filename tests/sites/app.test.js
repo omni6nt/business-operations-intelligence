@@ -92,7 +92,7 @@ describe("the sites in Chrome", { skip }, () => {
       assert.match(cards[0], /Supermarket[\s\S]*3 problems this morning/);
       await page.run(() => document.querySelector('[data-company="factory"]').click());
       await page.until(() => document.querySelectorAll("#dockets .docket").length > 0, "the first report");
-      assert.match(await page.run(() => document.querySelector("#dockets h1").textContent), /on their round/);
+      assert.match(await page.run(() => document.querySelector("#dockets h1").textContent), /Checking every department/);
       await press("Skip");
       assert.deepEqual(Object.keys((await view()).dockets), ["motor-temperature", "film-cover", "maintenance-spending"]);
       assert.equal(await page.run(() => location.search), "?company=factory");
@@ -541,6 +541,7 @@ describe("the sites in Chrome", { skip }, () => {
     await ownShop(page);
     await onFloor(page);
     assert.match((await messageIn(page, "Send this list on WhatsApp")).text, /^\*My shop\*[\s\S]*1\. Rice 5kg: Lasts 2\.4 days/);
+    assert.ok(!(await messageIn(page, "Send this list on WhatsApp")).text.includes("company=own"), "the link works on any phone");
     await page.run(() => { location.hash = "problem/product-1-cover"; });
     await page.until(() => [...document.querySelectorAll("#problem button")].find((node) => node.textContent === "See the fixes")?.click() ?? document.querySelector("[data-step=price]"), "the fixes");
     const asked = await messageIn(page, "Ask your supplier on WhatsApp");
@@ -555,6 +556,7 @@ describe("the sites in Chrome", { skip }, () => {
     await fillIn(page, "assign", {});
     await fillIn(page, "action", {});
     await page.until(() => document.querySelector("form[data-step=arrival]"), "the count");
+    assert.ok(!/made-up|See what happens next/.test(await page.run(() => document.querySelector("#problem").innerText)), "a real shop is never offered made-up records");
     await fillIn(page, "arrival", { came: String(quantity - 2), sold: "3", counted: String(18 - 3 + quantity - 2) });
     await page.until(() => document.querySelector("form[data-step=paper]"), "the delivery note");
     await fillIn(page, "paper", { quantity: String(quantity) });
@@ -587,6 +589,32 @@ describe("the sites in Chrome", { skip }, () => {
     await page.until(() => /mistake in it, so nothing was changed/.test(document.querySelector(".following").innerText), "the mistake");
     assert.match(await page.run(() => document.querySelector("#dockets").innerText), /1 thing needs you/);
     await page.close();
+  });
+
+  test("a shop where everything has run out still reads properly", async () => {
+    const page = await chrome.open(`${origins.buyer}/`);
+    await page.until(() => document.body.dataset.ready === "", "the page");
+    await page.run(() => document.querySelector("#own-open").click());
+    await page.until(() => document.querySelector("#own-shop form"), "the form");
+    await page.run(() => { const form = document.querySelector("#own-shop form"); form.elements.namedItem("table").value = "Product,In stock,Delivery days,Cost,Mon,Tue,Wed,Total\nGarri,0,3,1500,4,5,3,12"; form.requestSubmit(); });
+    await onFloor(page);
+    const seen = await page.run(() => ({ text: document.querySelector("#dockets").innerText, toast: document.querySelector("#toast").textContent }));
+    assert.match(seen.text, /Garri\s+None left, delivery takes 3 days/);
+    assert.ok(!/null|undefined|Right away/.test(seen.text));
+    assert.match(seen.toast, /Not used: Total\./);
+    await page.close();
+  });
+
+  test("the fixes page can hand the question to the agents, whose card never offers to always allow", async () => {
+    use();
+    await open("problem/rice-cover", "supermarket", { assistant: true });
+    await press("See the fixes");
+    await press("Or have the AI agents ask");
+    await page.until(() => document.querySelector('.ns-consent button[data-d="allow"]'), "the card");
+    const buttons = await page.run(() => [...document.querySelectorAll(".ns-consent button")].filter((node) => node.offsetParent).map((node) => node.textContent));
+    assert.deepEqual(buttons, ["Allow", "Decline"]);
+    await page.run(() => document.querySelector('.ns-consent button[data-d="allow"]').click());
+    await page.until(() => /Supplier's price/.test(document.querySelector("#problem").innerText), "the supplier's price");
   });
 
   test("a shop opens on another device from one link, which asks first", async () => {

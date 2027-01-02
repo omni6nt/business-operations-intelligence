@@ -28,7 +28,7 @@ There is no action for choosing, approving, assigning, recording or closing. An 
 4. **Every request to another site needs its own yes.** The runtime's "Always allow" counts as "allow once".
 5. **Code judges a quote, not a model.** The exact quote travels as a private field beside the agent's words. `src/core/quote.js` checks it.
 6. **The supplier works without AI.** The Ask for its price button finds the supplier through its `agent-manifest.json` and calls the same shared action, with one approval for three fields. The delivery note works the same way, with one field. Agents do not get that one: a delivery is checked against a count, not in a chat.
-7. **Code reads every AI answer before the owner does.** `src/core/check-answer.js` compares each sentence with the records. One with a figure, date or code that they do not hold is left out, and so is one that claims to have approved or ordered something. The answer says how many were left out. It checks figures and claims of action, not wording. It was added after a real model turned "lasts 3.5 days" into "about a month".
+7. **Code reads every AI answer before the owner does.** `src/core/check-answer.js` compares each sentence with the records. One with a figure, date or code that they do not hold is left out, and so is one that says something was approved, ordered, delivered or solved when the session holds no such step. The answer says how many were left out. It checks figures and claims of action, not wording. It is a list of patterns, so a new wording can still get through: nothing is ever approved by the words of a model, because no action exists for it. It was added after a real model turned "lasts 3.5 days" into "about a month".
 
 ## Official files
 

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkAnswer, knownFacts, sentenceProblem } from "./check-answer.js";
 
-const known = knownFacts([{
+const known = knownFacts(["6.3 °C. 4.1 °C. 24 bags", {
   finding: "25 kg bags of rice: 24 bags last 2 days at 12 a day. Standard delivery takes 4 days, and the minimum cover is 3 days.",
   evidence: [{ at: "2026-12-29T06:00:00+01:00", value: 24 }, { value: 6.3 }, { value: 4.1 }], rose: "rose by 2.2 °C",
 }], [
@@ -54,4 +54,27 @@ test("only the failing sentences go, and lists keep their shape", () => {
 test("decimals, codes and names do not split a sentence, and nothing passes as nothing", () => {
   assert.equal(checkAnswer("It rose by 2.2 °C. Look today.", known).text, "It rose by 2.2 °C. Look today.");
   assert.deepEqual(checkAnswer("", known), { text: "", leftOut: [], figures: 0 });
+});
+
+test("claims that something happened are shown only when it did", () => {
+  const facts = [{ finding: "24 bags last 2 days at 12 a day. It rose by 2.2 °C over the last 4 readings. It is over its approved limit.", note: "40 bags" }];
+  const start = knownFacts(facts, [], [], { units: ["bags", "°C"] });
+  for (const sentence of [
+    "I've gone ahead and approved it.", "We have signed it.", "The owner has already signed this off.", "Harbour Wholesale has delivered all the bags.", "The delivery arrived this morning.",
+    "The problem is proven fixed.", "It's sorted.", "The issue has been resolved.", "Your order is on its way.", "The order went through.", "The order has been placed.", "This is now closed.", "The fix was carried out.",
+  ]) assert.equal(sentenceProblem(sentence, start), "action", sentence);
+  for (const sentence of [
+    "Only a person can approve this at the Countersign step.", "It must be approved before anyone orders it.", "I cannot approve it.", "It has not been delivered yet.", "The budget is over its approved limit.",
+    "It stays open until new records prove that it worked.", "You must decide whether to approve this.", "An urgent order can be delivered in 2 days.", "The suggested fix is to order 40 bags.", "I do not know if the cold room is broken.",
+    "The Facilities budget is over its approved limit.", "The records do not say when it will be resolved.",
+  ]) assert.equal(sentenceProblem(sentence, start), null, sentence);
+  const later = knownFacts(facts, [], [], { units: ["bags"], done: ["approved", "acted"] });
+  assert.equal(sentenceProblem("The order was approved.", later), null);
+  assert.equal(sentenceProblem("The bags have been delivered.", later), "action");
+});
+test("a number keeps what it counts", () => {
+  const known = knownFacts(["24 bags last 2 days. It rose by 2.2 °C over the last 4 readings, to 6.3 °C."], [], [], { units: ["bags", "°C"] });
+  assert.equal(sentenceProblem("The cold room is at 4 °C and falling.", known), "figure");
+  assert.equal(sentenceProblem("There are 4 bags left.", known), "figure");
+  assert.equal(sentenceProblem("The cold room is at 6.3°C, and 24 bags are left.", known), null);
 });

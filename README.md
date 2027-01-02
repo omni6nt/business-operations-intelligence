@@ -70,7 +70,8 @@ More: [the agents and what they may see](docs/agentic-web.md), [publishing](docs
 
 ## Limits
 
-- It is a demonstration. It places no orders, moves no money and sends no messages.
+- It places no orders, moves no money and sends no messages by itself. For a real shop it writes a WhatsApp message, and a person presses send.
+- The check on AI answers covers figures, dates, codes and claims that something was done. It cannot judge every wording, so the page is what counts, not the chat.
 - Your work is kept in your browser. It is not shared or tamper-proof, and names are not verified.
 - It checks records while the page is open. It does not watch anything in the background.
 - Three kinds of rule so far: stock, budgets and equipment readings.

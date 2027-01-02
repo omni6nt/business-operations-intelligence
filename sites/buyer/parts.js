@@ -71,11 +71,14 @@ export function when(at, { year = false } = {}) {
 }
 export const realTime = (device) => new Date(device).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
+/** How long a real offer still stands. A sample has its own day, so a date beside it would only confuse. */
+export const validFor = (until) => { const left = Date.parse(until) - Date.now(); return left <= 0 ? "no longer valid" : `good for the next ${duration(left < 3_600_000 ? Math.ceil(left / 60_000) / 1440 : left / 86_400_000)}`; };
+
 /** One finding in a few words, by the kind of rule. */
 export function brief(company, item, result) {
   const { facts } = result;
   if (!facts) return "I need newer records";
-  if (result.type === "stock_shortage") return facts.daysCover === null ? "Nothing is being used" : `Lasts ${duration(facts.daysCover)}, delivery takes ${duration(facts.slowestDeliveryDays)}`;
+  if (result.type === "stock_shortage") return facts.daysCover === null ? "Nothing is being used" : facts.onHand === 0 ? `None left, delivery takes ${duration(facts.slowestDeliveryDays)}` : `Lasts ${duration(facts.daysCover)}, delivery takes ${duration(facts.slowestDeliveryDays)}`;
   if (result.type === "overspending") { const { over } = result.private; return over > 0 ? `${money(company, over)} over its limit` : `${money(company, -over)} left`; }
   const last = facts.values.at(-1);
   return result.state === "passes" ? `${last} ${item.unit}, normal` : facts.rise > 0 ? `${last} ${item.unit} and climbing` : `${last} ${item.unit}, too high`;
