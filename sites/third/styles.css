@@ -1,0 +1,19 @@
+/* A market flyer: black, red and loud yellow, price tags at an angle. */
+@font-face { font-family: "Flyer"; src: url("./fonts/anton-latin.woff2") format("woff2"); font-display: swap; }
+:root { --ink: #161200; --shout: #ffdf00; --red: #c8102e; color-scheme: light; }
+* { box-sizing: border-box; }
+body { margin: 0; overflow-x: clip; background: #fff; color: var(--ink); font: 400 17px/1.5 "Arial Narrow", "Roboto Condensed", Arial, sans-serif; }
+h1, h2, h3, p { margin: 0; } h1, h2, h3, .boast { font-family: "Flyer", Impact, "Arial Narrow Bold", sans-serif; font-weight: 400; line-height: 1.12; } h2 { font-size: 34px; } a { color: inherit; }
+main { width: min(1040px, 100% - 40px); margin: auto; } section { margin-top: 52px; }
+.flyer { position: relative; margin: 0 calc(50% - 50vw); padding: 52px max(20px, calc(50vw - 520px)) 46px; background: var(--shout); border-bottom: 14px solid var(--red); }
+.flyer h1 { font-size: clamp(58px, 12vw, 150px); } .boast { margin: 10px 0 18px; color: var(--red); font-size: clamp(26px, 4vw, 44px); } .flyer p:not(.boast) { max-width: 62ch; margin-top: 8px; font-size: 19px; }
+.products { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 30px; } .products article { padding: 18px 20px; border: 4px solid var(--ink); } .products article:nth-child(odd) { transform: rotate(-.7deg); } .products article:nth-child(3n) { background: var(--shout); } .products h3 { font-size: 25px; } .code { margin: 6px 0 8px; color: var(--red); font-weight: 700; } .products article:nth-child(3n) .code { color: var(--ink); }
+table { width: 100%; margin-bottom: 8px; border-collapse: collapse; } :is(th, td) { padding: 6px 6px 6px 0; border-bottom: 2px solid var(--ink); text-align: left; } thead th { font-size: 15px; font-weight: 400; }
+.desk { display: grid; grid-template-columns: 340px 1fr; gap: 36px; align-items: start; } form { display: grid; gap: 14px; } label { display: grid; gap: 4px; font-weight: 700; }
+input, select { width: 100%; min-height: 46px; padding: 8px 12px; border: 3px solid var(--ink); border-radius: 0; background: #fff; color: inherit; font: inherit; }
+button { min-height: 48px; padding: 10px 20px; border: 0; background: var(--red); color: #fff; font: 700 18px "Arial Narrow", "Roboto Condensed", Arial, sans-serif; cursor: pointer; } button:hover { background: var(--ink); } button:disabled { opacity: .5; } :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+#quote-result { padding: 22px 26px; border: 4px solid var(--ink); } #quote-result h3 { font-size: 25px; } dl { display: grid; grid-template-columns: 1fr auto; gap: 8px 20px; margin: 14px 0; } dd { margin: 0; text-align: right; font-weight: 700; } .total { padding-top: 8px; border-top: 3px solid var(--ink); font-size: 22px; }
+.agents p { max-width: 70ch; margin: 10px 0; }
+#agent-app { --ns-primary: #161200; --ns-accent: #c8102e; --ns-fg: #161200; --ns-muted: #5b5640; --ns-border: #161200; --ns-bg: #fff; --ns-panelbg: #fff; display: grid; gap: 12px; } #agent-app [data-ns-slot="header"] { display: none; } #agent-app [data-ns-slot="chat"] { height: 440px; } #agent-app button { min-height: 0; font-size: 16px; }
+footer { margin-top: 60px; padding: 24px 20px; background: var(--ink); color: #fff; text-align: center; }
+@media (max-width: 760px) { .desk { grid-template-columns: 1fr; } section { margin-top: 38px; } }

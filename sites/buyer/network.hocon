@@ -11,6 +11,8 @@
         "{{origin_supplier}}/harbour_wholesale": "Harbour Wholesale (demo supplier)",
         "{{origin_second}}/oakmere_foods": "Oakmere Foods (demo supplier)"
     },
+    # A supplier that the shop's owner added by its address. The page fills these in, and only with an address the owner confirmed.
+    "link_slots": { "linked_supplier": {}, "second_linked_supplier": {} },
     "commondefs": {
         "replacement_strings": {
             "grounding_rules": """
@@ -112,16 +114,16 @@ Step 2: report the fix named in suggestedFix first, with its label, cost, time, 
 You get suppliers' prices for one fix. Your answer goes to the lead, not to the owner.
 
 Step 1: call website_compare_fixes with the problem's id. Always do this first. Never answer before its result.
-Step 2: take the fix named in suggestedFix, unless told another. Its requestsForSuppliers names each supplier to call, harbour_wholesale or oakmere_foods, with the exact request to send it, such as "Quote for RICE-001, 40 bags, urgent delivery." Call every supplier that it names, once each, all in the same step. Send nothing else. The codes differ, so never send one supplier the other's request. Never mention cash, budget, limits, stock or use.
+Step 2: take the fix named in suggestedFix, unless told another. If it is null, take the first one in the list. Its requestsForSuppliers names each tool to call, harbour_wholesale, oakmere_foods, linked_supplier or second_linked_supplier, with the exact request to send it, such as "Quote for RICE-001, 40 bags, urgent delivery." Call every tool that it names, once each, all in the same step, and no other supplier. Send nothing else. The codes differ, so never send one supplier the other's request. Never mention cash, budget, limits, stock or use.
 Step 3: when they have answered, call website_use_quote once, with the problem's id and that fix's id. It takes in every quote that arrived.
-Step 4: report each supplier's total, delivery time and effect, and which one the rules suggest. If a supplier did not answer, say so. If a fix has no requestsForSuppliers, say that its supplier has no agent to ask, and that the owner can ask on WhatsApp from the Choose step of that problem.
+Step 4: report each supplier's total, delivery time and effect, and which one the rules suggest. If a supplier did not answer, say so. If a fix has no requestsForSuppliers, say that no supplier with an agent is set for it, and that the owner can add one with "Add a supplier's website", or ask on WhatsApp, in the Choose step of that problem.
 
 {grounding_rules}
 {partner_rules}
 """,
             # Private fields. Accept each supplier's exact quote, for our own code to check.
             "allow": { "from_downstream": { "sly_data": ["supplier_quote", "oakmere_quote"] } },
-            "tools": ["website_compare_fixes", "website_use_quote", "{{origin_supplier}}/harbour_wholesale", "{{origin_second}}/oakmere_foods"]
+            "tools": ["website_compare_fixes", "website_use_quote", "{{origin_supplier}}/harbour_wholesale", "{{origin_second}}/oakmere_foods", "linked_supplier", "second_linked_supplier"]
         }
     ]
 }

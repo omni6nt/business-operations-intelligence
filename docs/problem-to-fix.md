@@ -58,7 +58,7 @@ The demo supplier is fictional and keeps no database. Its note answers as if the
 A company made from a stock list is marked `live`. It differs from a sample in three ways.
 
 - **The clock is real.** Each step moves it to the time on the device, so old counts become too old to rely on.
-- **Prices can be told.** `price` writes down what a supplier said by phone or message, with its name. It counts for 3 days, and it is refused for a supplier whose own website can be asked.
+- **Prices can be told.** `price` writes down what a supplier said by phone or message, with its name. It counts for 3 days, and it is refused when the company's usual supplier has a website to ask. A supplier that the owner added is compared beside it.
 - **Delivery notes can be on paper.** `paper` writes down the quantity on the note. It goes through the same comparison with the shop's own count, so it cannot close anything alone.
 
 `src/sheet.js` compares two readings of a Google Sheet. A new column is a new day of sales. What it cannot place, such as a renamed column, is reported and not guessed. `api/sheet.js` fetches the sheet for the page, can reach nothing but Google Sheets, and keeps no copy.

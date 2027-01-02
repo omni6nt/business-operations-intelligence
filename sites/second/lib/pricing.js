@@ -14,6 +14,13 @@ export const PRODUCTS = freeze({
       standard: { name: "Weekly round", unitPrice: 36900, deliveryFee: 5000, leadTimeDays: 6 },
     },
   },
+  "RICE-5": {
+    name: "5 kg bag of long-grain rice", unit: "bags", max: 500, bulk: { from: 40, unitPrice: 8900 },
+    deliveries: {
+      urgent: { name: "Courier", unitPrice: 9300, deliveryFee: 6000, leadTimeDays: 2 },
+      standard: { name: "Weekly round", unitPrice: 9100, deliveryFee: 2500, leadTimeDays: 6 },
+    },
+  },
   "BEAN-10": {
     name: "10 kg sack of brown beans", unit: "sacks", max: 300, bulk: { from: 30, unitPrice: 20600 },
     deliveries: {

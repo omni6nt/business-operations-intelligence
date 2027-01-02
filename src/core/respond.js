@@ -32,7 +32,8 @@ export const sellersOf = (item) => [item.supplier, ...(item.alsoSoldBy ?? [])].f
 export function quoteRequest(company, ruleId, response, supplierId) {
   const sellers = sellersOf(parts(company, ruleId).item);
   const seller = supplierId ? sellers.find(({ id }) => id === supplierId) : sellers[0];
-  return response.kind === "order" && seller ? { sku: seller.sku, quantity: response.quantity, deliveryType: response.delivery } : null;
+  // A supplier that the owner linked has its own names for its deliveries.
+  return response.kind === "order" && seller ? { sku: seller.sku, quantity: response.quantity, deliveryType: seller.delivery ?? response.delivery, currency: company.currency } : null;
 }
 /** Where a supplier's quote is kept: the usual one replaces the estimate, and each other one is a fix of its own. */
 export const quoteKey = (company, ruleId, response, supplierId) => {
@@ -80,3 +81,6 @@ export function checkOutcome({ company, rule: ruleId, response, entries, added, 
   if (result.state !== "passes") return answer("waiting", result.reason);
   return allMet ? answer("passed", result.reason) : answer("waiting", gap ?? "The rule passes, but the records do not show that the approved response did it.");
 }
+
+/** Whether the company's usual supplier has a website to ask, so that nobody needs to type its price in. */
+export const hasUsualSite = (company, ruleId) => Boolean(parts(company, ruleId).item.supplier);

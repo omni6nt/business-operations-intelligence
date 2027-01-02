@@ -2,7 +2,7 @@
 
 **Countersign reads a business's records, finds what is going wrong and compares the fixes. A person approves one exact fix. It stays open until new records prove that it worked.**
 
-Try it: [Countersign](https://countersign-floor.vercel.app) and two suppliers that it can ask, [Harbour Wholesale](https://harbour-wholesale-demo.vercel.app) and [Oakmere Foods](https://oakmere-foods-demo.vercel.app). No account and no AI key.
+Try it: [Countersign](https://countersign-floor.vercel.app) and two suppliers that it can ask, [Harbour Wholesale](https://harbour-wholesale-demo.vercel.app) and [Oakmere Foods](https://oakmere-foods-demo.vercel.app). A third, [Slippery Sam's](https://slippery-sams-demo.vercel.app), lies on purpose. No account and no AI key.
 
 ![The floor of a small supermarket, with three problems marked](docs/images/floor.png)
 
@@ -16,7 +16,7 @@ Countersign is an open agentic website for that. Open it and you are on the floo
 4. **Do it.** A person does the work and writes down what was done.
 5. **Prove it.** Only new records can close the problem. When a supplier sold you the fix, its website says what it delivered, and your own count has to agree: 40 bags on its note and 38 on your shelf is not fixed. If the records say it did not work, the problem opens again with its history.
 
-The three sample companies, the two suppliers and their figures are fictional. Your own shop is not.
+The three sample companies, the suppliers and their figures are fictional. Your own shop is not.
 
 ## Who decides what
 
@@ -33,7 +33,8 @@ The agents have no action for approving, recording or closing anything. They are
 Got a shop? Press **Use your own shop**. It is free, and there is no account.
 
 - **Your records.** Paste a table from a spreadsheet, or connect a Google Sheet. A connected sheet is read again every 5 minutes while the page is open, and each change is added as a dated record.
-- **Your supplier.** A supplier without an agentic website is asked on WhatsApp. Countersign writes the question and, once you have approved, the order. You press send. Type in the price you are told, and the fixes use it.
+- **A supplier's website.** Press **Add a supplier's website** and paste its address. Countersign looks at what the site sells, you agree, and from then on your agents can ask its agent for a price. Nobody has to change Countersign, and it works with any site that follows [the supplier format](docs/supplier-format.md). Code checks every answer: try Slippery Sam's, which quotes fewer bags, hides charges, sends expired prices and says that you already ordered.
+- **Your supplier on the phone.** A supplier without an agentic website is asked on WhatsApp. Countersign writes the question and, once you have approved, the order. You press send. Type in the price you are told, and the fixes use it.
 - **Your proof.** Count what came, and type what the delivery note says. If the two disagree, the problem stays open.
 - **Your team.** Send the morning list on WhatsApp, set a daily reminder, or open the same shop on another phone from one link.
 
@@ -48,9 +49,9 @@ Other agentic sites can use the engine too. Countersign shares one action with e
 Node.js 20 or newer. No packages to install.
 
 ```bash
-npm run dev      # Countersign at http://localhost:8201, its suppliers at http://127.0.0.1:8202 and :8203
+npm run dev      # Countersign at http://localhost:8201, its suppliers at http://127.0.0.1:8202 to :8204
 npm test         # browser tests also need Node.js 22 and Chrome
-npm run deploy   # publish the three sites to your own Vercel account
+npm run deploy   # publish the four sites to your own Vercel account
 ```
 
 ## Where things are
@@ -64,6 +65,7 @@ npm run deploy   # publish the three sites to your own Vercel account
 | `sites/buyer` | Countersign: the floor, the steps, and its agents |
 | `sites/supplier` | Harbour Wholesale, a separate fictional supplier with its own agent |
 | `sites/second` | Oakmere Foods, another one: its own prices, product codes, agent and look. How a supplier answers is shared code, in `sites/supplier` |
+| `sites/third` | Slippery Sam's, a test supplier that lies on purpose |
 | `scripts` | Build, local server, publishing and checks |
 | `vendor/agentic-web` | The official runtime, unmodified |
 
@@ -83,6 +85,6 @@ Made for the Open Agentic Web Challenge. The first commit is from 29 December 20
 
 | New for Countersign | Reused |
 |---|---|
-| The engine, its rules, fixes and proof. The approval workflow and session. The three websites and their agents, the floor, the shared check, the three sample companies | The challenge's official runtime, unmodified, in `vendor/agentic-web` |
+| The engine, its rules, fixes and proof. The approval workflow and session. The four websites and their agents, the floor, the shared check, the three sample companies | The challenge's official runtime, unmodified, in `vendor/agentic-web` |
 | The tests of all of these | The browser test harness and the first version of the build script, from the author's earlier project `omni6nt/service-notice-network` |
-| | The Archivo and Bowlby One typefaces |
+| | The Archivo, Bowlby One and Anton typefaces |

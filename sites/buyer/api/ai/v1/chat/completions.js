@@ -1,6 +1,6 @@
 import { answerChat } from "../../../../lib-ai-router.js";
 
-const ORIGINS = ["{{origin_buyer}}", "{{origin_supplier}}", "{{origin_second}}"];
+const ORIGINS = ["{{origin_buyer}}", "{{origin_supplier}}", "{{origin_second}}", "{{origin_third}}"];
 
 export default async function handler(request, response) {
   response.setHeader("Vary", "Origin");

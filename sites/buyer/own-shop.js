@@ -4,6 +4,7 @@ import { sheetFrom } from "./lib/sheet.js";
 import { companyFromTable, EXAMPLE } from "./lib/stock-list.js";
 import { button, field, h, valuesOf } from "./parts.js";
 import { fetchSheet, zone } from "./shop-tools.js";
+import { ownCompany } from "./store.js";
 
 const WAYS = [["paste", "Paste a table"], ["sheet", "Connect a Google Sheet"]];
 const exampleFile = () => URL.createObjectURL(new Blob([EXAMPLE.split("\n").map((line) => line.split("\t").join(",")).join("\n")], { type: "text/csv" }));
@@ -31,6 +32,9 @@ export function openOwnShop() {
       if (way === "sheet" && !where) return refuse(["Paste the link of a Google Sheet. It starts with https://docs.google.com/spreadsheets/."]);
       const made = companyFromTable(where ? await fetchSheet(where) : pasted, about, { now: Date.now(), zone: zone() });
       if (!made.ok) return refuse(made.problems);
+      // A newer list keeps the suppliers that were added for the same products.
+      const earlier = ownCompany()?.company.items ?? [];
+      for (const item of made.sample.company.items) { const same = earlier.find((entry) => entry.name === item.name && entry.alsoSoldBy); if (same) item.alsoSoldBy = same.alsoSoldBy; }
       const now = new Date().toISOString();
       await useOwnCompany(made.sample, { sheet: where && { ...where, about, table: made.table, readAt: now, changedAt: now } });
       dialog.close();

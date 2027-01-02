@@ -49,10 +49,10 @@ describe("built sites", () => {
     assert.equal(supplier.peer_policy.mode, "closed");
   });
 
-  test("the buyer shares only its stateless check, with everyone, and the supplier a price and a delivery note with the buyer", async () => {
+  test("the buyer shares only its stateless check, with everyone, and the supplier a price, a delivery note and a product list with the buyer", async () => {
     const shared = async (site) => { const list = []; (await load(`${site}/bridge/bridge-actions.js`)).registerActions({ register: (action) => list.push(action) }); return list.map(({ name, effect, callerOrigins, availability }) => ({ name, effect, callerOrigins, availability })); };
     assert.deepEqual(await shared("buyer"), [{ name: "check_operations", effect: "read", callerOrigins: ["*"], availability: "bridge" }]);
-    for (const site of ["supplier", "second"]) assert.deepEqual(await shared(site), ["get_quote", "get_delivery_note"].map((name) => ({ name, effect: "read", callerOrigins: [origins.buyer], availability: "bridge" })));
+    for (const site of ["supplier", "second", "third"]) assert.deepEqual(await shared(site), ["get_quote", "get_delivery_note", "list_products"].map((name) => ({ name, effect: "read", callerOrigins: [origins.buyer], availability: "bridge" })));
   });
 
   test("the shared check gives the engine's own answer, and refuses what it cannot read", async () => {
@@ -71,7 +71,7 @@ describe("built sites", () => {
   });
 
   test("the site pays for the AI on every site, with no key in any published file", async () => {
-    for (const site of ["buyer", "supplier", "second"]) {
+    for (const site of ["buyer", "supplier", "second", "third"]) {
       const { llm_router: router } = await json(`${site}/agent-manifest.json`);
       assert.deepEqual(router, { base_url: `${origins.buyer}/api/ai/v1`, publisher_funded: true, mock: false, byok_router: "https://api.otari.ai/api/v1" });
     }
@@ -81,7 +81,7 @@ describe("built sites", () => {
     const folder = await mkdtemp(path.join(tmpdir(), "business-ops-own-ai-"));
     try {
       await buildSites({ out: folder, funded: false });
-      for (const site of ["buyer", "supplier", "second"]) {
+      for (const site of ["buyer", "supplier", "second", "third"]) {
         const { llm_router: router } = JSON.parse(await readFile(path.join(folder, site, "agent-manifest.json"), "utf8"));
         assert.deepEqual(router, { base_url: "https://api.otari.ai/api/v1", publisher_funded: false, mock: false, byok_router: "https://api.otari.ai/api/v1" });
       }
@@ -96,7 +96,7 @@ describe("built sites", () => {
       floor_lead: ["website_read_floor", "website_show_problem", "investigator", "fixer", "supplier_price"],
       investigator: ["website_read_problem"],
       fixer: ["website_compare_fixes"],
-      supplier_price: ["website_compare_fixes", "website_use_quote", `${origins.supplier}/harbour_wholesale`, `${origins.second}/oakmere_foods`],
+      supplier_price: ["website_compare_fixes", "website_use_quote", `${origins.supplier}/harbour_wholesale`, `${origins.second}/oakmere_foods`, "linked_supplier", "second_linked_supplier"],
     });
     // Nothing private is sent to the supplier beside the text.
     assert.deepEqual(tools.filter((agent) => agent.allow).map(({ name, allow }) => [name, allow]), [["supplier_price", { from_downstream: { sly_data: ["supplier_quote", "oakmere_quote"] } }]]);

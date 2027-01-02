@@ -42,3 +42,11 @@ export const deliveryNoteAction = (callerOrigins) => ({
   inputSchema: { type: "object", required: ["quoteId"], additionalProperties: false, properties: { quoteId: { type: "string", maxLength: 40, description: "The reference on the quote." } } },
   execute: ({ quoteId }) => createDeliveryNote({ quoteId }),
 });
+
+/** What this supplier sells, so that a buyer can match its own products to these codes. The public page shows the same. */
+export const productsAction = (callerOrigins) => ({
+  name: "list_products", availability: "bridge", callerOrigins, effect: "read",
+  description: "List what this supplier sells: product codes, names, units and delivery types. Changes nothing.",
+  inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  execute: () => ({ ok: true, currency: SUPPLIER.currency, products: Object.entries(PRODUCTS).map(([sku, { name, unit, deliveries }]) => ({ sku, name, unit, deliveries: Object.entries(deliveries).map(([id, { name: title, leadTimeDays }]) => ({ id, name: title, leadTimeDays })) })) }),
+});

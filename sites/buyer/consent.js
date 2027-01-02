@@ -18,16 +18,18 @@ export function requestProblem(text) {
  *
  * @param {object} engine The engine that the official boot() returns.
  * @param {(reason: string) => void} onBlocked Tells the owner about a blocked request.
+ * @param {(host: string) => string | null} nameOf The supplier at a host, when it is one of this company's. No other host is contacted.
  */
-export function guardConsent(engine, onBlocked) {
+export function guardConsent(engine, onBlocked, nameOf = () => "") {
   const showCard = engine.onConsent;
   engine.onConsent = async (info) => {
-    const problem = requestProblem(info.requestText);
+    const name = nameOf(info.peerOrigin);
+    const problem = name === null ? "it was for a website that is not one of this company's suppliers" : requestProblem(info.requestText);
     if (problem) {
       onBlocked(problem);
       return "decline";
     }
-    const decision = await showCard(info);
+    const decision = await showCard(name ? { ...info, peerLabel: name } : info);
     // "Always allow" would let later requests skip this check and the card.
     return decision === "always" ? "allow" : decision;
   };

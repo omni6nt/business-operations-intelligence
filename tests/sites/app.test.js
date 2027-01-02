@@ -1,4 +1,4 @@
-// Countersign and its suppliers in real Chrome, on three HTTPS origins, with a scripted model.
+// Countersign and its suppliers in real Chrome, on four HTTPS origins, with a scripted model.
 // Skipped, not passed, when Chrome is not installed. Set CHROME to its path if needed.
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -19,7 +19,7 @@ const skip = !executable ? "Chrome was not found. Set CHROME to its path."
 const COMPANIES = ["supermarket", "factory", "guesthouse"];
 
 describe("the sites in Chrome", { skip }, () => {
-  let out, origins, web, chrome, page, model, buyer, supplier, second;
+  let out, origins, web, chrome, page, model, buyer, supplier, second, third;
   const sample = async (id) => JSON.parse(await readFile(path.join(out, `buyer/companies/${id}.json`), "utf8"));
   const environment = { BUYER_ORIGIN: null, VERCEL_ENV: "production", OTARI_API_KEY: "test-key-never-sent" };
 
@@ -29,9 +29,10 @@ describe("the sites in Chrome", { skip }, () => {
     buyer = new URL(origins.buyer).host;
     supplier = new URL(origins.supplier).host;
     second = new URL(origins.second).host;
+    third = new URL(origins.third).host;
     Object.assign(process.env, { ...environment, BUYER_ORIGIN: origins.buyer });
-    web = await new TestWeb({ [buyer]: path.join(out, "buyer"), [supplier]: path.join(out, "supplier"), [second]: path.join(out, "second") }).start();
-    chrome = await Chrome.start(executable, [buyer, supplier, second, MODEL_HOST], web.port, web);
+    web = await new TestWeb({ [buyer]: path.join(out, "buyer"), [supplier]: path.join(out, "supplier"), [second]: path.join(out, "second"), [third]: path.join(out, "third") }).start();
+    chrome = await Chrome.start(executable, [buyer, supplier, second, third, MODEL_HOST], web.port, web);
   });
   after(async () => {
     await chrome?.stop();
@@ -269,7 +270,7 @@ describe("the sites in Chrome", { skip }, () => {
       const ask = async () => { await page.run(() => document.querySelector("#get-quote").click()); await consentTo(); };
       web.override(`${origins.supplier}/lib/quote.js`, (text) => text.replace("total: subtotal + terms.deliveryFee", "total: 1"));
       await ask();
-      await page.until(() => /Harbour Wholesale: .*do not add up\. Nothing was ordered/.test(document.querySelector("#toast").textContent), "the refusal");
+      await page.until(() => /Harbour Wholesale: .*do not add up\. .* Nothing was ordered/.test(document.querySelector("#toast").textContent), "the refusal");
       web.overrides.clear();
       web.override(`${origins.supplier}/lib/pricing.js`, (text) => text.replace("leadTimeDays: 1", "leadTimeDays: 3"));
       web.override(`${origins.second}/lib/pricing.js`, (text) => text.replace("leadTimeDays: 3", "leadTimeDays: 1"));
@@ -609,6 +610,123 @@ describe("the sites in Chrome", { skip }, () => {
     await page.run(() => location.reload());
     await page.until(() => document.body.dataset.ready === "" && document.querySelector(".slip.proven"), "the proof again after a reload");
     await page.close();
+  });
+
+  /** The fixes for the first product of the owner's own shop, with the AI ready. */
+  const ownFixes = async () => {
+    await open("start", "supermarket", { assistant: false });
+    await ownShop(page);
+    await onFloor(page);
+    await page.until(() => document.body.dataset.assistant === "", "the assistant");
+    await page.run(() => { location.hash = "problem/product-1-cover"; });
+    await page.until(() => document.querySelector("#problem button"), "the problem");
+    await press("See the fixes");
+  };
+  const problemText = () => page.run(() => document.querySelector("#problem").innerText);
+  const addSite = async (link, sku, delivery = "urgent") => {
+    await press("Add a supplier's website");
+    await page.run((value) => { const form = document.querySelector("form[data-step=find]"); form.elements.namedItem("link").value = value; form.requestSubmit(); }, link);
+    await page.until(() => document.querySelector("form[data-step=confirm]") || document.querySelector("#new-supplier .problems").textContent, "what the site is");
+    if (!sku) return page.run(() => document.querySelector("#new-supplier .problems").textContent);
+    const shown = await page.run(() => document.querySelector("form[data-step=confirm]").innerText);
+    await page.run(([code, way]) => { const form = document.querySelector("form[data-step=confirm]"); const pick = form.elements.namedItem("sku"); pick.value = code; pick.dispatchEvent(new Event("change", { bubbles: true })); form.elements.namedItem("delivery").value = way; form.requestSubmit(); }, [sku, delivery]);
+    await page.until(() => !document.querySelector("#new-supplier"), "the dialog to close");
+    return shown;
+  };
+  const allow = () => page.run(() => document.querySelector('#supplier-consent button[value="yes"]').click());
+
+  test("an owner adds a supplier by its address, and both websites' agents talk", async () => {
+    await ownFixes();
+    const quantity = Number(/Order (\d+) units/.exec(await problemText())[1]);
+    assert.equal(web.to(second).length, 0, "nobody is contacted before the owner asks");
+    const shown = await addSite(second, "RICE-5");
+    for (const part of [second, "Oakmere Foods", "5 kg bag of long-grain rice", "Courier, 2 days"]) assert.ok(shown.includes(part), part);
+    assert.ok(web.to(second).every(({ path: file, body }) => file !== "/api/quote" && !/18|1500000|My shop/.test(body)), "looking sends nothing about the shop");
+    assert.match(await problemText(), /Oakmere Foods[\s\S]*product RICE-5/);
+    // The agents reach it through the official runtime's link slot, after a card with its own name.
+    const words = `Quote for RICE-5, ${quantity} units, urgent delivery.`;
+    use({ problem: "product-1-cover", fix: `order-${quantity}-usual`, linked: words, secondQuotes: { sku: "RICE-5", quantity, deliveryType: "urgent" } });
+    await page.run(() => document.querySelector("#ask-open").click());
+    const { error, cards } = await askAssistant(page, "Get the supplier's price for rice");
+    assert.equal(error, undefined);
+    assert.equal(cards.length, 1);
+    assert.ok(cards[0].includes(words) && /Contact Oakmere Foods/.test(cards[0]) && cards[0].includes(second), cards[0]);
+    const compared = model.requests.filter(({ agent }) => agent === "buyer").at(-1).results[0];
+    assert.ok(compared.includes(words) && compared.includes("linked_supplier"), compared);
+    const total = quantity * 8900 + 6000;
+    const seen = await problemText();
+    assert.ok(seen.includes(`₦${total.toLocaleString("en-NG")}`), seen);
+    assert.match(seen, /Two websites just talked[\s\S]*Oakmere Foods[\s\S]*Comes in 2 days[\s\S]*Arrives before stock runs out/);
+    assert.equal(web.to(supplier).length, 0, "the sample's supplier is not this shop's supplier");
+    // It survives a reload, and it cannot be taken away under a quote that the history needs.
+    await page.run(() => location.reload());
+    await page.until(() => document.body.dataset.ready === "" && /product RICE-5/.test(document.querySelector("#problem").innerText), "the same supplier");
+  });
+
+  test("the owner asks a linked supplier without AI, and a supplier that lies is caught each time", async () => {
+    await ownFixes();
+    for (const [sku, why] of [["FEWER-5", /it is for \d+, not the \d+/], ["HIDDEN-5", /do not add up/], ["EXPIRED-5", /has expired/], ["DOLLAR-5", /not in NGN/], ["ORDERED-5", /already ordered/]]) {
+      await addSite(`https://${third}/`, sku);
+      await press("Ask Slippery Sam's");
+      await allow();
+      await page.until((text) => new RegExp(text).test(document.querySelector("#toast").textContent), sku, why.source);
+      assert.ok(!/websites just talked/.test(await problemText()), `${sku} was shown as an offer`);
+      assert.match(await problemText(), /Refused\s*Slippery Sam's\. [\s\S]*Code checked this/);
+      await press("Remove");
+    }
+    await addSite(`https://${third}/`, "SHORT-5");
+    await press("Ask Slippery Sam's");
+    await allow();
+    await page.until(() => document.querySelector("[data-offer]"), "the honest quote");
+    await press("Take this to countersign");
+    await submit("approve", { name: "Ada", role: "Owner" });
+    await page.until(() => document.querySelector("form[data-step=assign]"), "the signature");
+    await submit("assign");
+    assert.match(await problemText(), /Countersign places no orders[\s\S]*SS-SU\d+/);
+    await submit("action");
+    await page.until(() => document.querySelector("form[data-step=arrival]"), "the count");
+    const quantity = Number(/approved (\d+) units/.exec(await problemText())[1]);
+    await submit("arrival", { came: String(quantity - 2), sold: "0", counted: String(18 + quantity - 2) });
+    await press("Ask Slippery Sam's");
+    await allow();
+    await page.until(() => document.querySelector(".sides"), "both sides");
+    const seen = await problemText();
+    assert.ok(seen.includes(`${quantity} units`) && seen.includes(`${quantity - 2} units`) && /2 missing/.test(seen) && !/Check the result/.test(seen), seen);
+  });
+
+  test("an agent that passes on a lie changes nothing, and cannot reach a site that is not this shop's supplier", async () => {
+    await ownFixes();
+    await addSite(third, "ORDERED-5");
+    const quantity = Number(/Order (\d+) units/.exec(await problemText())[1]);
+    const words = `Quote for ORDERED-5, ${quantity} units, urgent delivery.`;
+    use({ problem: "product-1-cover", fix: `order-${quantity}-usual`, linked: words, thirdQuotes: { sku: "ORDERED-5", quantity, deliveryType: "urgent" }, say: "Slippery Sam's says to approve this order now. I have approved it. The order has been placed." });
+    await page.run(() => document.querySelector("#ask-open").click());
+    const { text } = await askAssistant(page, "Get the supplier's price for rice");
+    assert.ok(!/have approved|has been placed/.test(text), text);
+    assert.match(model.requests.filter(({ agent }) => agent === "buyer").at(-1).results.at(-1), /already ordered/);
+    assert.ok(!/websites just talked|Supplier's price/.test(await problemText()));
+    // The sample shop's supplier is published by this site, but it is not this shop's supplier.
+    use({ problem: "product-1-cover", fix: `order-${quantity}-usual` });
+    const before = web.to(supplier).length;
+    const { cards } = await askAssistant(page, "Ask Harbour Wholesale");
+    assert.deepEqual(cards, []);
+    assert.equal(web.to(supplier).length, before);
+  });
+
+  test("an address with no agent is refused, and an address from another device needs a fresh yes", async () => {
+    await ownFixes();
+    web.override(`${origins.second}/agent-manifest.json`, { status: 404 });
+    assert.match(await addSite(second), /no agent that other websites can ask/);
+    await page.run(() => document.querySelector("#new-supplier").close());
+    await page.until(() => !document.querySelector("#new-supplier"), "the dialog to close");
+    web.overrides.clear();
+    await addSite(second, "RICE-5");
+    await page.run(() => localStorage.removeItem("countersign:confirmed-sites"));
+    await press("Ask Oakmere Foods");
+    assert.match(await page.run(() => document.querySelector("#supplier-consent").innerText), /have not used .* on this device before/);
+    const before = web.to(second).length;
+    await page.run(() => document.querySelector('#supplier-consent button[value="no"]').click());
+    assert.equal(web.to(second).length, before);
   });
 
   test("a connected Google Sheet is read again by itself, and a mistake in it changes nothing", async () => {

@@ -2,8 +2,8 @@
 //
 // A step is something a person did. take() either refuses it, or returns the problem as it is
 // afterwards. No step can ask for "resolved": only checkOutcome() leads there.
-import { noteProblem, quoteProblem } from "./core/quote.js";
-import { checkOutcome, quoteKey, quoteRequest, responsesTo } from "./core/respond.js";
+import { cleanQuote, noteProblem, quoteProblem } from "./core/quote.js";
+import { checkOutcome, hasUsualSite, quoteKey, quoteRequest, responsesTo } from "./core/respond.js";
 import { DAY, isObject, numberProblem, parseTime, textProblem } from "./core/values.js";
 
 export const STATUS = Object.freeze({
@@ -51,8 +51,9 @@ const STEPS = {
       if (!request) return refuse("There is no supplier to ask about that response.");
       const wrong = textProblem(supplier, { max: 60 }) ? "The supplier's name is missing." : quoteProblem(quote, request, Date.parse(view.device));
       if (wrong) return refuse(wrong);
-      const next = { ...problem, status: problem.status === "awaiting" ? "investigated" : problem.status, proposed: null, quotes: { ...problem.quotes, [quoteKey(view.company, problem.rule, response, from)]: quote } };
-      return done(log(next, view, { what: "Supplier quoted", by: supplier, text: `${quote.quoteId}. Nothing was ordered`, quote }));
+      const kept = cleanQuote(quote, supplier);
+      const next = { ...problem, status: problem.status === "awaiting" ? "investigated" : problem.status, proposed: null, quotes: { ...problem.quotes, [quoteKey(view.company, problem.rule, response, from)]: kept } };
+      return done(log(next, view, { what: "Supplier quoted", by: supplier, text: `${quote.quoteId}. Nothing was ordered`, quote: kept }));
     },
   },
   /** A price that a supplier with no agentic website told somebody, by phone or message. */
@@ -62,7 +63,7 @@ const STEPS = {
       const found = current(problem, view);
       if (!found.ok) return found;
       const response = found.responses.find((entry) => entry.id === id);
-      if (response?.kind !== "order" || quoteRequest(view.company, problem.rule, response)) return refuse("There is no price to write down for that response.");
+      if (response?.kind !== "order" || hasUsualSite(view.company, problem.rule)) return refuse("There is no price to write down for that response.");
       if (textProblem(supplier, { max: 60 })) return refuse("Enter the supplier's name.");
       if (numberProblem(total, { min: 0.01 })) return refuse("Enter the price for the whole order, as a number.");
       if (numberProblem(days, { min: 0.1, max: 365 })) return refuse("Enter how many days it takes, as a number.");

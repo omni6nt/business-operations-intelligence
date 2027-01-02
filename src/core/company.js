@@ -79,6 +79,13 @@ export function changeCompany(company, change) {
 
 const idProblem = (id) => (/^[a-z][a-z0-9-]{0,39}$/.test(id ?? "") ? null : "must be a short lower-case id");
 
+/** Such as https://supplier.example/quotes. Plain http is for a supplier on the same computer. */
+function isNetwork(text) {
+  let url;
+  try { url = new URL(text); } catch { return false; }
+  return text.length <= 300 && !url.username && !url.password && !url.search && !url.hash && (url.protocol === "https:" || (url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)));
+}
+
 function stockProblems(item, where, add) {
   // An optional supplier that can be asked for a price, and its code for the item.
   if (item.supplier !== undefined) {
@@ -89,7 +96,10 @@ function stockProblems(item, where, add) {
   if (item.alsoSoldBy !== undefined) {
     const others = Array.isArray(item.alsoSoldBy) ? item.alsoSoldBy : [null];
     const ids = [item.supplier?.id, ...others.map((other) => other?.id)];
-    add(`${where}: other suppliers`, item.supplier && others.length <= 5 && others.every((other) => /^[a-z][a-z0-9_]{0,39}$/.test(other?.id ?? "") && /^[A-Z0-9-]{1,40}$/.test(other?.sku ?? "")) && new Set(ids).size === ids.length ? null : "need a first supplier, and each one its own id and product code");
+    add(`${where}: other suppliers`, others.length <= 5 && others.every((other) => /^[a-z][a-z0-9_]{0,39}$/.test(other?.id ?? "") && /^[A-Z0-9-]{1,40}$/.test(other?.sku ?? "")) && new Set(ids).size === ids.length ? null : "need an id and a product code, each its own");
+    for (const { name, network, delivery } of others.filter((other) => other?.network !== undefined)) {
+      add(`${where}: linked supplier`, textProblem(name, { max: 60 }) ?? (isNetwork(network) ? null : "needs the https address of its network") ?? (/^[a-z][a-z0-9_-]{0,39}$/.test(delivery ?? "") ? null : "needs a delivery type"));
+    }
   }
   const deliveries = Array.isArray(item.deliveries) ? item.deliveries : [];
   if (deliveries.length === 0) add(`${where}: deliveries`, "must list at least one");

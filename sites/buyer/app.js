@@ -18,8 +18,8 @@ const floor = new Floor($("#floor"), { onPick: (rule) => go(`problem/${rule}`) }
 export const app = { id: null, session: null };
 let opening = 0;
 let walking = false;
-/** Which problem step the reader has gone back to, and the response they are looking at. */
-export const ui = { step: null, picked: null };
+/** Which problem step the reader has gone back to, the response they are looking at, and the suppliers whose last answer was refused. */
+export const ui = { step: null, picked: null, refused: [] };
 const listeners = [];
 /** Call something after each change, such as the quick answers. */
 export const onChange = (listener) => listeners.push(listener);
@@ -88,7 +88,7 @@ function show() {
   const { view, rule } = route();
   const known = view !== "problem" || app.session.company.rules.some(({ id, enabled }) => id === rule && enabled);
   if (!known) { go("floor"); return; }
-  if (document.body.dataset.view !== view || ui.rule !== rule) Object.assign(ui, { step: null, picked: null, rule });
+  if (document.body.dataset.view !== view || ui.rule !== rule) Object.assign(ui, { step: null, picked: null, refused: [], rule });
   const moved = document.body.dataset.view !== view;
   document.body.dataset.view = view;
   for (const link of document.querySelectorAll(".bar nav a")) {
@@ -204,6 +204,22 @@ export async function useOwnCompany(sample, { sheet = null, steps = null } = {})
   if (steps) keepSteps(OWN, steps);
   await open(OWN);
   go("floor");
+}
+/**
+ * Change one thing about the visitor's own company, such as who supplies a product. Everything done
+ * so far is checked again against the changed company, and nothing changes when it no longer fits.
+ */
+export function changeOwn(edit) {
+  const sample = structuredClone(samples.get(OWN));
+  edit(sample.company);
+  const steps = app.session.save();
+  const session = Session.restore(sample, steps);
+  if (!keepOwnCompany(sample)) throw new Error("This browser did not let the page keep the change.");
+  samples.set(OWN, sample);
+  sessions.set(OWN, session);
+  app.session = session;
+  save(OWN, session);
+  refresh();
 }
 export const currentSample = () => samples.get(app.id);
 

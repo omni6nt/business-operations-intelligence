@@ -1,5 +1,6 @@
 {
   "buyer": "https://countersign-floor.vercel.app",
   "supplier": "https://harbour-wholesale-demo.vercel.app",
-  "second": "https://oakmere-foods-demo.vercel.app"
+  "second": "https://oakmere-foods-demo.vercel.app",
+  "third": "https://slippery-sams-demo.vercel.app"
 }

@@ -6,7 +6,7 @@ import { companyProblems } from "./core/company.js";
 import { Session } from "./session.js";
 
 const sample = JSON.parse(await readFile(new URL("../companies/supermarket.json", import.meta.url), "utf8"));
-const quote = (sku, supplier, unitPrice, deliveryFee, quoteId) => ({ quoteId, supplier, sku, quantity: 40, deliveryType: "urgent", unitPrice, subtotal: unitPrice * 40, deliveryFee, total: unitPrice * 40 + deliveryFee, leadTimeDays: 1, validUntil: new Date(Date.now() + 600_000).toISOString(), synthetic: true, orderPlaced: false });
+const quote = (sku, supplier, unitPrice, deliveryFee, quoteId) => ({ quoteId, supplier, sku, currency: "NGN", quantity: 40, deliveryType: "urgent", unitPrice, subtotal: unitPrice * 40, deliveryFee, total: unitPrice * 40 + deliveryFee, leadTimeDays: 1, validUntil: new Date(Date.now() + 600_000).toISOString(), synthetic: true, orderPlaced: false });
 const harbour = quote("RICE-001", "Harbour Wholesale (fictional)", 38800, 18000, "HW-1");
 const oakmere = quote("OAK-25", "Oakmere Foods (fictional)", 37900, 14000, "OF-1");
 const rule = "rice-cover";
@@ -58,8 +58,11 @@ test("the approval, the delivery note and the proof are all for the supplier tha
   assert.equal(session.committed, 1530000);
   assert.equal(Session.restore(sample, session.save()).problems[0].status, "resolved");
 });
-test("other suppliers need a first one, and different ids", () => {
+test("each supplier has its own id, and a linked one a name, a safe address and a delivery", () => {
   const change = (edit) => { const company = structuredClone(sample.company); edit(company.items.find(({ supplier }) => supplier)); return companyProblems(company).join(" "); };
+  const linked = { id: "s_new", sku: "R-5", name: "New", network: "https://new.example/sales", delivery: "next_day" };
   assert.equal(change(() => {}), "");
-  for (const edit of [(item) => { delete item.supplier; }, (item) => { item.alsoSoldBy[0].id = item.supplier.id; }, (item) => { item.alsoSoldBy[0].sku = "x y"; }, (item) => { item.alsoSoldBy = {}; }]) assert.match(change(edit), /other suppliers/);
+  assert.equal(change((item) => { delete item.supplier; item.alsoSoldBy = [linked]; }), "");
+  for (const edit of [(item) => { item.alsoSoldBy[0].id = item.supplier.id; }, (item) => { item.alsoSoldBy[0].sku = "x y"; }, (item) => { item.alsoSoldBy = {}; }]) assert.match(change(edit), /other suppliers/);
+  for (const bad of [{ network: "http://new.example/sales" }, { network: "javascript:alert(1)" }, { network: "https://a:b@new.example/sales" }, { network: "https://new.example/sales?x=1" }, { name: "" }, { delivery: "Next day!" }]) assert.match(change((item) => { item.alsoSoldBy = [{ ...linked, ...bad }]; }), /linked supplier/, JSON.stringify(bad));
 });

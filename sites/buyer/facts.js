@@ -2,7 +2,7 @@
 // Everything comes from the session, so nothing here can disagree with the page. Agents never
 // get cash, budget or limit amounts: only whether something fits.
 import { knownFacts } from "./lib/core/check-answer.js";
-import { explain, sellersOf } from "./lib/core/respond.js";
+import { explain, quoteRequest, sellersOf } from "./lib/core/respond.js";
 import { isOpen, STATUS } from "./lib/workflow.js";
 import { brief, duration, money } from "./parts.js";
 
@@ -43,19 +43,21 @@ export function problemFacts(session, rule) {
   };
 }
 
-export function responseFacts(session, rule) {
+/** @param tools which tool asks each supplier, by the supplier's id. Without it, the id is the tool. */
+export function responseFacts(session, rule, tools = null) {
   const { company } = session;
   const result = session.detect().results.find((entry) => entry.rule === rule);
   const item = result && itemOf(company, result);
   const isPrivate = Boolean(result?.private);
   const responses = session.responses(rule);
+  const asked = item ? sellersOf(item) : [];
   if (!responses.length) return { ok: false, reason: "There is nothing to compare: this check does not fail on current records." };
   return {
     ok: true, decidedBy: "a person, on the page", suggestedFix: responses.find(({ suggested }) => suggested)?.id ?? null,
     responses: responses.map(({ id, label, cost, days, effect, risk, withinCash, withinOrderLimit, suggested, quoteId, quantity, delivery, supplierId }) => ({
       id, label, ...(isPrivate ? {} : { cost: money(company, cost) }), basis: quoteId ? "supplier's quote" : "estimate", time: duration(days), effect, risk: risk.join(": "),
       fitsCompanyLimits: withinCash && withinOrderLimit, suggestedByRules: suggested, ...(quantity ? { quantity, delivery } : {}),
-      ...(quantity && !supplierId && item.supplier ? { requestsForSuppliers: Object.fromEntries(sellersOf(item).map((seller) => [seller.id, `Quote for ${seller.sku}, ${quantity} ${item.unit}, ${delivery} delivery.`])) } : {}),
+      ...(quantity && !supplierId && asked.length ? { requestsForSuppliers: Object.fromEntries(asked.map((seller) => [tools?.find((entry) => entry.id === seller.id)?.tool ?? seller.id, `Quote for ${seller.sku}, ${quantity} ${item.unit}, ${quoteRequest(company, rule, { kind: "order", quantity, delivery }, seller.id).deliveryType} delivery.`])) } : {}),
     })),
   };
 }

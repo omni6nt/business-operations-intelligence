@@ -1,14 +1,27 @@
-# The three agentic websites
+# The agentic websites
 
-All three sites pass the official Stage 1 checks on local copies. Run them on the live addresses after publishing.
+All four sites pass the official Stage 1 checks on local copies. Run them on the live addresses after publishing.
 
 | | Countersign | Harbour Wholesale (fictional) | Oakmere Foods (fictional) |
 |---|---|---|---|
 | Network | `countersign` | `harbour_wholesale` | `oakmere_foods` |
 | Agents | `floor_lead`, `investigator`, `fixer`, `supplier_price` | `quotation_agent` | `sales_desk` |
-| Calls | Both suppliers, after the visitor agrees to each request | Its agents call nobody. Its page calls `check_operations` when a visitor presses the button | Nobody |
-| Shares | `check_operations`, with every site | `get_quote` and `get_delivery_note`, with Countersign only | The same two |
+| Calls | Both suppliers, and any that the owner adds, after the visitor agrees to each request | Its agents call nobody. Its page calls `check_operations` when a visitor presses the button | Nobody |
+| Shares | `check_operations`, with every site | `get_quote`, `get_delivery_note` and `list_products`, with Countersign only | The same two |
 | Pays for AI | Itself when it has a key, otherwise the visitor connects their own account | The same | The same |
+
+The fourth site, Slippery Sam's (`slippery_sams`), is a test supplier built like Oakmere Foods, except that its quotes are wrong on purpose. Countersign does not list it. An owner adds it by its address, like any other.
+
+## Meeting a site it did not know
+
+An owner can add a supplier by its address. [The format](supplier-format.md) says what the site must share.
+
+1. The page reads the site's manifest and its `list_products` action, and shows its name, address and products. Nothing about the shop is sent.
+2. When the owner agrees, the address is saved with that one product, and marked as confirmed on that device.
+3. The agents reach it through the official runtime's link slots (`linked_supplier`, `second_linked_supplier`). The page fills a slot, and allows that one origin, only when an agent reads the problem that the supplier belongs to. The peer policy stays closed. The chat never asks for an address, because an agent could be talked into one.
+4. A request to any host that is not one of this company's suppliers is stopped before a card is shown.
+
+A supplier's actions run in a hidden frame on its own origin, so the page's `frame-src` allows HTTPS sites. Only this site's own scripts run on the page (`script-src 'self'`), and they open a frame only for an address that the owner gave.
 
 ## What the agents can do
 
@@ -38,7 +51,7 @@ There is no action for choosing, approving, assigning, recording or closing. An 
 
 ```bash
 npm test                 # browser tests need Node 22 and Chrome, and are skipped without them
-npm run dev              # all three sites on this computer
+npm run dev              # all four sites on this computer
 npm run check:official -- <folder of a cognizant-ai-labs/agentic-web clone>
 npm run check:official -- <the same folder> --own-key   # as published without AI credit
 ```

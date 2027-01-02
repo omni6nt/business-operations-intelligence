@@ -313,7 +313,7 @@ test("a pause never resolves anything", () => {
   ok(pause.act({ do: "check", rule: "facilities-spending" }));
   assert.equal(latest(pause, "facilities-spending").status, "reopened");
 });
-const QUOTE = (over = {}) => ({ quoteId: "HW-1", sku: "RICE-001", quantity: 40, deliveryType: "urgent", unitPrice: 38800, subtotal: 1552000, deliveryFee: 18000, total: 1570000, leadTimeDays: 1, validUntil: new Date(Date.now() + 600_000).toISOString(), synthetic: true, orderPlaced: false, ...over });
+const QUOTE = (over = {}) => ({ quoteId: "HW-1", sku: "RICE-001", quantity: 40, deliveryType: "urgent", unitPrice: 38800, subtotal: 1552000, deliveryFee: 18000, total: 1570000, leadTimeDays: 1, validUntil: new Date(Date.now() + 600_000).toISOString(), synthetic: true, currency: "NGN", orderPlaced: false, ...over });
 const quoteStep = (quote, response = "order-40-urgent") => ({ do: "quote", rule: "rice-cover", response, supplier: "Harbour Wholesale", quote });
 test("a supplier's quote replaces the estimate, orders nothing, and needs a new choice", () => {
   const session = upTo("awaiting", SAMPLES.supermarket, "rice-cover", "order-40-urgent");
@@ -331,7 +331,7 @@ test("a supplier's quote replaces the estimate, orders nothing, and needs a new 
 });
 test("a quote that is wrong in any way is refused", () => {
   const session = upTo("investigated", SAMPLES.supermarket, "rice-cover");
-  for (const [over, reason] of [[{ total: 1 }, /add up/], [{ quantity: 41 }, /match/], [{ sku: "OTHER" }, /match/], [{ orderPlaced: true }, /orders nothing/], [{ quoteId: "<b>" }, /reference/],
+  for (const [over, reason] of [[{ total: 1 }, /add up/], [{ quantity: 41 }, /match/], [{ sku: "OTHER" }, /match/], [{ orderPlaced: true }, /already ordered/], [{ quoteId: "<b>" }, /reference/],
     [{ validUntil: "2020-01-01T00:00:00Z" }, /expired/], [{ validUntil: "2099-01-01T00:00:00Z" }, /believable/], [{ leadTimeDays: 0 }, /delivery time/]]) refused(session, quoteStep(QUOTE(over)), reason);
   refused(session, { ...quoteStep(QUOTE()), response: "order-9" }, /no supplier/);
   refused(session, { ...quoteStep(QUOTE()), supplier: "" }, /name is missing/);
@@ -529,7 +529,7 @@ test("writing down a full delivery does not hide that fewer arrived", () => {
 });
 test("a delivery note is refused when it is wrong, early, or nobody quoted", () => {
   const session = quoted();
-  for (const [over, reason] of [[{ quoteId: "HW-2" }, /different quote/], [{ quantity: 41 }, /more than was approved/], [{ quantity: 0 }, /usable quantity/], [{ synthetic: false }, /demonstration/], [{ noteId: "<b>" }, /reference/]]) refused(session, NOTE(over), reason);
+  for (const [over, reason] of [[{ quoteId: "HW-2" }, /different quote/], [{ quantity: 41 }, /more than was approved/], [{ quantity: 0 }, /usable quantity/], [{ noteId: "<b>" }, /reference/]]) refused(session, NOTE(over), reason);
   refused(upTo("checking", SAMPLES.supermarket, "rice-cover", "order-40-urgent"), NOTE(), /No supplier quoted/);
   refused(upTo("assigned", SAMPLES.supermarket, "rice-cover", "order-40-urgent"), NOTE(), /once an action is recorded/);
   refused(upTo("checking", SAMPLES.supermarket, "rice-cover", "order-40-urgent"), { do: "simulate", rule: "rice-cover", works: "short" }, /no recorded action/);

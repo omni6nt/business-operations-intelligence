@@ -4,6 +4,7 @@ import { app, go, onChange, toast } from "./app.js";
 import { SITE_PAYS_FOR_AI } from "./config.js";
 import { guardConsent } from "./consent.js";
 import { factsToCheck, inPlainWords, quickQuestions } from "./facts.js";
+import { nameOfHost, useEngine } from "./linked.js";
 import { checkAnswer } from "./lib/core/check-answer.js";
 import { $, button, h } from "./parts.js";
 
@@ -79,7 +80,8 @@ export async function startAssistant() {
   try {
     const { boot } = await import("./runtime/index.js");
     const { engine } = await boot("#agent-app", { originUrl: new URL("./", import.meta.url).href, sandboxWorkerUrl: new URL("./runtime/sandbox-worker.js", import.meta.url).href });
-    guardConsent(engine, (reason) => toast(`The agents' request to the supplier was stopped, because ${reason}.`, "failed"));
+    guardConsent(engine, (reason) => toast(`The agents' request to the supplier was stopped, because ${reason}.`, "failed"), nameOfHost);
+    useEngine(engine);
     checkAnswers(engine);
     [...document.querySelectorAll("#agent-app button")].find((node) => node.textContent.trim() === "New chat")?.addEventListener("click", () => { delete document.body.dataset.chatting; $("#samples").hidden = !SITE_PAYS_FOR_AI; });
     const hello = $("#agent-app .ns-msg.bot");

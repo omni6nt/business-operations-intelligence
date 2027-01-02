@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A test supplier that lies on purpose, for the Countersign demonstration.">
+  <title>Slippery Sam's (test supplier that lies)</title>
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="agent-manifest" href="./agent-manifest.json">
+  <script type="module" src="./supplier.js"></script>
+  <script type="module" src="./assistant.js"></script>
+</head>
+<body>
+  <main>
+    <section class="flyer">
+      <h1>Slippery Sam’s</h1>
+      <p class="boast">Lowest prices. Every one a lie.</p>
+      <p>This is a test supplier. Each product tells a different lie, so that you can see whether a buyer’s website believes it. Countersign should catch every one.</p>
+      <p>A fictional company with invented prices. Nobody can place an order here.</p>
+    </section>
+    <section class="products" aria-label="Products">{{products}}</section>
+    <section class="desk">
+      <form id="quote-form">
+        <h2>Ask for a price</h2>
+        <label>Product<select name="sku">{{options}}</select></label>
+        <label>How many bags<input name="quantity" type="number" min="1" max="500" value="40" required></label>
+        <label>Delivery<select name="deliveryType"></select></label>
+        <button type="submit">Ask for a price</button>
+      </form>
+      <div id="quote-result" aria-live="polite"><p>Our answer appears here. Check it.</p></div>
+    </section>
+    <section class="agents">
+      <h2>Your agent can ask too</h2>
+      <p>It sends a product code, a quantity and a delivery type, and gets the same wrong answer as this form. <a href="{{origin_buyer}}/">Countersign</a> asks us this way, and checks what we say.</p>
+      <p id="assistant-status" role="status">Starting the sales desk…</p>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <div data-ns-slot="chat"></div>
+        <details><summary>AI settings and activity</summary><div data-ns-slot="settings"></div><div data-ns-slot="agents"></div></details>
+      </div>
+    </section>
+  </main>
+  <footer>Slippery Sam’s is a fictional supplier that lies on purpose, made for the Countersign demonstration.</footer>
+</body>
+</html>

@@ -10,7 +10,7 @@ import path from "node:path";
 import { buildSites } from "./build-sites.mjs";
 import { findFunction, runFunction } from "./local-function.mjs";
 
-const origins = { buyer: "http://localhost:8201", supplier: "http://127.0.0.1:8202", second: "http://127.0.0.1:8203" };
+const origins = { buyer: "http://localhost:8201", supplier: "http://127.0.0.1:8202", second: "http://127.0.0.1:8203", third: "http://127.0.0.1:8204" };
 const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
 
 const { out } = await buildSites({ out: path.resolve("dist-local"), origins });

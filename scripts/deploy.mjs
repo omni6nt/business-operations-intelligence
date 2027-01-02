@@ -5,7 +5,7 @@
 //   npm run deploy -- --with-cloudflare   the same, for a free Cloudflare account
 //
 // It signs in with Vercel's own tool, shows which account it is, and waits for your yes. It
-// creates three projects the first time and updates them after that. It uses no paid service.
+// creates four projects the first time and updates them after that. It uses no paid service.
 import { spawnSync } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -15,7 +15,7 @@ import { createInterface } from "node:readline/promises";
 import { buildSites } from "./build-sites.mjs";
 import { checkLive } from "./check-live.mjs";
 
-const PROJECTS = { buyer: "countersign-floor", supplier: "harbour-wholesale-demo", second: "oakmere-foods-demo" };
+const PROJECTS = { buyer: "countersign-floor", supplier: "harbour-wholesale-demo", second: "oakmere-foods-demo", third: "slippery-sams-demo" };
 /** One exact version: a looser one runs whatever is already on the machine, and options differ. */
 const CLI = "vercel@69.7.0";
 /** What each option asks for, and what makes the site able to pay for its AI chat. */
@@ -45,7 +45,7 @@ try {
   console.log("Checking your Vercel sign-in. The first time, this downloads Vercel's tool.");
   let who = vercel(["whoami"], { allowFailure: true });
   if (!who.ok) { vercel(["login"], { show: true }); who = vercel(["whoami"]); }
-  const answer = await question(`\nSigned in to Vercel as: ${line(who.text)}\nPublish the three sites there? Type yes to go on. Anything else stops: `);
+  const answer = await question(`\nSigned in to Vercel as: ${line(who.text)}\nPublish the four sites there? Type yes to go on. Anything else stops: `);
   if (answer.trim().toLowerCase() !== "yes") throw new Error("Stopped. Nothing was published. To change account, run: npx vercel logout");
 
   const origins = {};
@@ -57,7 +57,7 @@ try {
     if (!own) throw new Error(`${project} has no address yet. Open it on vercel.com, add a domain, and run this again.`);
     origins[site] = `https://${own}`;
   }
-  console.log(`\nCountersign:       ${origins.buyer}\nHarbour Wholesale: ${origins.supplier}\nOakmere Foods:     ${origins.second}\n`);
+  console.log(`\nCountersign:       ${origins.buyer}\nHarbour Wholesale: ${origins.supplier}\nOakmere Foods:     ${origins.second}\nSlippery Sam's:    ${origins.third}\n`);
   // Promise a chat that the site pays for only when there is a key to pay with.
   // If Vercel will not say, assume there is none: the chat then asks for the visitor's own account.
   const listed = vercel(["api", `/v9/projects/${PROJECTS.buyer}/env`, "--raw"], { allowFailure: true });
