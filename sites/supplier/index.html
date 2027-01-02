@@ -23,7 +23,7 @@
     <section class="desk">
       <form id="quote-form">
         <h2>Get a quotation</h2>
-        <label>Product<select name="sku"><option value="RICE-001">25 kg bag of rice</option><option value="FILM-002">Roll of packaging film</option></select></label>
+        <label>Product<select name="sku">{{options}}</select></label>
         <label>Quantity<input name="quantity" type="number" min="1" max="500" value="40" required></label>
         <label>Delivery<select name="deliveryType"></select></label>
         <button type="submit">Get a quotation</button>

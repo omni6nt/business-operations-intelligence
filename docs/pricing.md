@@ -1,6 +1,6 @@
 # Rice prices in the demonstration
 
-**The supplier is fictional and its prices are synthetic.** Nobody sells at these terms. The unit price is set at a published market average so that the example is believable. Checked on 30 December 2026.
+**The suppliers are fictional and their prices are synthetic.** Nobody sells at these terms. Harbour Wholesale's unit price is set at a published market average so that the example is believable. Checked on 30 December 2026.
 
 ## The reference
 
@@ -25,14 +25,15 @@ The official figure is much higher than market reports. [Vanguard](https://www.v
 
 ## What is invented
 
-- Everything else the supplier charges: the lower price from 40 bags, packaging film, delivery fees and delivery times.
+- Everything Oakmere Foods charges. It is a little cheaper than the reference, and slower.
+- Everything else Harbour Wholesale charges: the lower price from 40 bags, packaging film, delivery fees and delivery times.
 - Every company's stock, use, readings, spending, cash and limits.
 
 ## Changing them
 
 | To change | Edit |
 |---|---|
-| What the supplier quotes and shows | `sites/supplier/lib/pricing.js` |
+| What a supplier quotes and shows | `sites/supplier/lib/pricing.js` or `sites/second/lib/pricing.js` |
 | A company's own estimates, records and limits | Its file in `companies` |
 
 The two are separate on purpose. A company's estimate can differ from what its supplier quotes, and the page then compares the fixes again with the quote.

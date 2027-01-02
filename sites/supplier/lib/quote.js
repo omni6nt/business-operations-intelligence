@@ -1,6 +1,5 @@
-import { PRODUCTS } from "./pricing.js";
+import { PRODUCTS, SUPPLIER } from "./pricing.js";
 
-export const SUPPLIER = Object.freeze({ name: "Harbour Wholesale (fictional)", currency: "NGN" });
 const VALID_MS = 10 * 60 * 1000;
 
 // The demo supplier keeps no database, so a quote's reference carries its own order line and a
@@ -10,11 +9,11 @@ const checkOf = (text) => LETTERS[[...text].reduce((sum, letter, index) => sum +
 /** A reference for one exact order line, such as HW-RU40-7K2Q9. */
 export function referenceFor({ sku, quantity, deliveryType }, random = crypto.randomUUID()) {
   const line = `${sku[0]}${deliveryType[0].toUpperCase()}${quantity}-${random.replaceAll("-", "").slice(0, 4).toUpperCase()}`;
-  return `HW-${line}${checkOf(line)}`;
+  return `${SUPPLIER.reference}-${line}${checkOf(line)}`;
 }
 function readReference(text) {
-  const [, letter, delivery, quantity] = /^HW-([A-Z])([A-Z])(\d{1,3})-[0-9A-F]{4}[A-Z2-9]$/.exec(text) ?? [];
-  if (!letter || checkOf(text.slice(3, -1)) !== text.at(-1)) return null;
+  const [, letter, delivery, quantity] = /^[A-Z]{2}-([A-Z])([A-Z])(\d{1,3})-[0-9A-F]{4}[A-Z2-9]$/.exec(text) ?? [];
+  if (!letter || !text.startsWith(SUPPLIER.reference) || checkOf(text.slice(3, -1)) !== text.at(-1)) return null;
   const sku = Object.keys(PRODUCTS).find((code) => code[0] === letter);
   const deliveryType = sku && Object.keys(PRODUCTS[sku].deliveries).find((id) => id[0].toUpperCase() === delivery);
   return deliveryType && Number(quantity) >= 1 && Number(quantity) <= PRODUCTS[sku].max ? { sku, quantity: Number(quantity), deliveryType } : null;

@@ -1,4 +1,4 @@
-// Countersign and its supplier in real Chrome, on two HTTPS origins, with a scripted model.
+// Countersign and its suppliers in real Chrome, on three HTTPS origins, with a scripted model.
 // Skipped, not passed, when Chrome is not installed. Set CHROME to its path if needed.
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -19,7 +19,7 @@ const skip = !executable ? "Chrome was not found. Set CHROME to its path."
 const COMPANIES = ["supermarket", "factory", "guesthouse"];
 
 describe("the sites in Chrome", { skip }, () => {
-  let out, origins, web, chrome, page, model, buyer, supplier;
+  let out, origins, web, chrome, page, model, buyer, supplier, second;
   const sample = async (id) => JSON.parse(await readFile(path.join(out, `buyer/companies/${id}.json`), "utf8"));
   const environment = { BUYER_ORIGIN: null, VERCEL_ENV: "production", OTARI_API_KEY: "test-key-never-sent" };
 
@@ -28,9 +28,10 @@ describe("the sites in Chrome", { skip }, () => {
     ({ origins } = await buildSites({ out }));
     buyer = new URL(origins.buyer).host;
     supplier = new URL(origins.supplier).host;
+    second = new URL(origins.second).host;
     Object.assign(process.env, { ...environment, BUYER_ORIGIN: origins.buyer });
-    web = await new TestWeb({ [buyer]: path.join(out, "buyer"), [supplier]: path.join(out, "supplier") }).start();
-    chrome = await Chrome.start(executable, [buyer, supplier, MODEL_HOST], web.port, web);
+    web = await new TestWeb({ [buyer]: path.join(out, "buyer"), [supplier]: path.join(out, "supplier"), [second]: path.join(out, "second") }).start();
+    chrome = await Chrome.start(executable, [buyer, supplier, second, MODEL_HOST], web.port, web);
   });
   after(async () => {
     await chrome?.stop();
@@ -142,22 +143,24 @@ describe("the sites in Chrome", { skip }, () => {
   });
 
   describe("from a problem to a proven fix", () => {
-    test("the whole story, with a real price from the supplier's own site", async () => {
+    test("the whole story, with real prices from two suppliers' own sites", async () => {
       await open("problem/rice-cover");
       assert.match((await view()).text, /24 bags last 2 days[\s\S]*What the records can't tell you/);
       await press("See the fixes");
       let seen = await view();
       assert.match(seen.text, /Order 40 bags, urgent delivery\s*Suggested/);
       assert.match(seen.text, /Over your limit for one order/);
-      await press("Ask Harbour Wholesale");
+      await press("Ask both suppliers");
       const card = await page.until(() => document.querySelector("#supplier-consent")?.innerText, "the consent card");
-      for (const part of ["RICE-001", "40 bags", "urgent", supplier, "not an order"]) assert.ok(card.includes(part), part);
-      assert.equal(web.to(supplier).length, 0, "the supplier was contacted before consent");
+      for (const part of ["RICE-001", "OAK-25", "40 bags", "urgent", supplier, second, "not an order"]) assert.ok(card.includes(part), part);
+      assert.equal(web.to(supplier).length + web.to(second).length, 0, "a supplier was contacted before consent");
       await page.run(() => document.querySelector('#supplier-consent button[value="yes"]').click());
-      await page.until(() => document.querySelector(".quoted"), "the quote");
+      await page.until(() => document.querySelectorAll("[data-offer]").length === 2, "both quotes");
       seen = await view();
       assert.match(seen.text, /₦1,570,000\s*Supplier's price/);
-      assert.match(seen.text, /Two websites just talked[\s\S]*40 bags \(RICE-001\), urgent delivery[\s\S]*Nothing was ordered/);
+      assert.match(seen.text, /Three websites just talked[\s\S]*40 bags, urgent delivery[\s\S]*Oakmere Foods answered\s*₦1,460,000\s*Comes in 3 days\s*Arrives after stock runs out[\s\S]*Harbour Wholesale answered\s*₦1,570,000\s*Comes in 1 day\s*Arrives before stock runs out[\s\S]*The cheapest offer is not suggested\. Stock runs out first\.[\s\S]*Nothing was ordered/);
+      // The cheaper one comes too late, so the rules still suggest the other.
+      assert.match(await page.run(() => document.querySelector('[data-response="order-40-urgent"]').innerText), /from Harbour Wholesale\s*Suggested/);
       await press("Take this to countersign");
       assert.equal((await view()).tone, "sign");
       // The browser refuses an empty name.
@@ -194,9 +197,9 @@ describe("the sites in Chrome", { skip }, () => {
       await reload();
       await goTo("history");
       assert.deepEqual(await page.run(() => [...document.querySelectorAll('[data-closed="rice-cover"] li')].map((node) => node.dataset.what)),
-        ["Investigated", "Supplier quoted", "Put forward for approval", "Approved", "Assigned", "Action recorded", "Supplier's delivery note", "Check passed. Resolved"]);
+        ["Investigated", "Supplier quoted", "Supplier quoted", "Put forward for approval", "Approved", "Assigned", "Action recorded", "Supplier's delivery note", "Check passed. Resolved"]);
       // Only the product, quantity and delivery reached the supplier, and no model was asked.
-      assert.ok(web.to(supplier).every(({ url, body }) => !/3000000|1650000|Ada/.test(url + body)));
+      assert.ok([...web.to(supplier), ...web.to(second)].every(({ url, body }) => !/3000000|1650000|Ada/.test(url + body)));
       assert.ok(web.requests.every(({ path: file, host }) => file !== SITE_ROUTER && host !== MODEL_HOST));
     });
 
@@ -232,33 +235,70 @@ describe("the sites in Chrome", { skip }, () => {
       }
     });
 
-    test("cancelling contacts nobody, and a supplier that is down orders nothing", async () => {
+    const consentTo = () => page.run(() => document.querySelector('#supplier-consent button[value="yes"]').click());
+    const offer = (id) => page.run((value) => document.querySelector(`[data-response="${value}"]`)?.innerText ?? "", id);
+    test("cancelling contacts nobody, and suppliers that are down order nothing", async () => {
       await open("problem/rice-cover");
       await press("See the fixes");
-      await press("Ask Harbour Wholesale");
+      await press("Ask both suppliers");
       await page.run(() => document.querySelector('#supplier-consent button[value="no"]').click());
       await page.until(() => /Nobody was contacted/.test(document.querySelector("#toast").textContent), "the cancellation");
-      assert.equal(web.to(supplier).length, 0);
+      assert.equal(web.to(supplier).length + web.to(second).length, 0);
       web.override(`${origins.supplier}/agent-manifest.json`, { status: 503 });
-      await press("Ask Harbour Wholesale");
-      await page.run(() => document.querySelector('#supplier-consent button[value="yes"]').click());
-      await page.until(() => /could not be read\. Nothing was ordered/.test(document.querySelector("#toast").textContent), "the failure");
+      web.override(`${origins.second}/agent-manifest.json`, { status: 503 });
+      await press("Ask both suppliers");
+      await consentTo();
+      await page.until(() => /Harbour Wholesale: .*could not be read\. Oakmere Foods: .*could not be read\. Nothing was ordered/.test(document.querySelector("#toast").textContent), "the failure");
       assert.match((await view()).text, /₦1,602,000\s*Estimate/);
+    });
+
+    test("one supplier being down does not lose the other one's price", async () => {
+      await open("problem/rice-cover");
+      await press("See the fixes");
+      web.override(`${origins.second}/agent-manifest.json`, { status: 503 });
+      await press("Ask both suppliers");
+      await consentTo();
+      await page.until(() => /^Oakmere Foods: .*Nothing was ordered/.test(document.querySelector("#toast").textContent) && document.querySelector("[data-offer]"), "one price and one failure");
+      assert.match(await offer("order-40-urgent"), /₦1,570,000\s*Supplier's price/);
+      assert.equal(await offer("order-40-urgent-from-oakmere_foods"), "");
     });
 
     test("an altered quote is refused, and a worse one changes the advice", async () => {
       await open("problem/rice-cover");
       await press("See the fixes");
-      const ask = async () => { await press("Ask Harbour Wholesale"); await page.run(() => document.querySelector('#supplier-consent button[value="yes"]').click()); };
+      const ask = async () => { await page.run(() => document.querySelector("#get-quote").click()); await consentTo(); };
       web.override(`${origins.supplier}/lib/quote.js`, (text) => text.replace("total: subtotal + terms.deliveryFee", "total: 1"));
       await ask();
-      await page.until(() => /do not add up\. Nothing was ordered/.test(document.querySelector("#toast").textContent), "the refusal");
+      await page.until(() => /Harbour Wholesale: .*do not add up\. Nothing was ordered/.test(document.querySelector("#toast").textContent), "the refusal");
       web.overrides.clear();
       web.override(`${origins.supplier}/lib/pricing.js`, (text) => text.replace("leadTimeDays: 1", "leadTimeDays: 3"));
+      web.override(`${origins.second}/lib/pricing.js`, (text) => text.replace("leadTimeDays: 3", "leadTimeDays: 1"));
       await ask();
-      await page.until(() => document.querySelector(".quoted"), "the quote");
-      assert.match(await page.run(() => document.querySelector('[data-response="order-40-urgent"]').innerText), /after stock runs out[\s\S]*High risk/);
-      assert.ok(!/Suggested/.test(await page.run(() => document.querySelector('[data-response="order-40-urgent"]').innerText)));
+      await page.until(() => document.querySelectorAll("[data-offer]").length === 2, "both quotes");
+      assert.match(await offer("order-40-urgent"), /after stock runs out[\s\S]*High risk/);
+      assert.match(await offer("order-40-urgent-from-oakmere_foods"), /from Oakmere Foods\s*Suggested/);
+    });
+
+    test("when the second supplier is chosen, it alone is asked what it delivered", async () => {
+      web.override(`${origins.second}/lib/pricing.js`, (text) => text.replace("leadTimeDays: 3", "leadTimeDays: 1"));
+      await open("problem/rice-cover");
+      await press("See the fixes");
+      await press("Ask both suppliers");
+      await consentTo();
+      await page.until(() => document.querySelectorAll("[data-offer]").length === 2, "both quotes");
+      await press("Take this to countersign");
+      await submit("approve", { name: "Ada", role: "Owner" });
+      await until("approved");
+      await submit("assign");
+      await submit("action");
+      await press("A few are missing");
+      const asked = web.to(supplier).length;
+      await press("Ask Oakmere Foods what it delivered");
+      assert.match(await page.until(() => document.querySelector("#supplier-consent")?.innerText, "the card"), /OF-OU40-/);
+      await consentTo();
+      await page.until(() => document.querySelector(".sides"), "both sides");
+      assert.match((await view()).text, /Oakmere Foods says\s*40 bags[\s\S]*38 bags/);
+      assert.equal(web.to(supplier).length, asked, "the supplier that was not chosen heard nothing more");
     });
 
     test("sending it back needs a reason and approves nothing", async () => {
@@ -392,14 +432,17 @@ describe("the sites in Chrome", { skip }, () => {
 
     test("the agents investigate, a person consents, and the supplier's price reaches the page", async () => {
       await open("floor", "supermarket", { assistant: true });
-      const { error, cards } = await askAssistant(page, "Rice is low. Get a price for the best fix.", { onCard: () => assert.equal(web.to(supplier).length, 0, "the supplier was contacted before consent") });
+      const before = [];
+      const { error, cards } = await askAssistant(page, "Rice is low. Get prices for the best fix.", { onCard: () => before.push(web.to(supplier).length * web.to(second).length) });
       assert.equal(error, undefined);
-      assert.equal(cards.length, 1);
-      assert.match(cards[0], /Quote for RICE-001, 40 bags, urgent delivery\./);
-      assert.deepEqual(new Set(model.requests.map(({ agent }) => agent)), new Set(["lead", "investigator", "fixer", "buyer", "supplier"]));
+      // One card for each supplier, each with its own exact words.
+      assert.deepEqual(before, [0, 0], "both suppliers were contacted before both cards");
+      assert.deepEqual(cards.map((card) => /Quote for (RICE-001|OAK-25), 40 bags, urgent delivery\./.exec(card)?.[1]).sort(), ["OAK-25", "RICE-001"]);
+      assert.deepEqual(new Set(model.requests.map(({ agent }) => agent)), new Set(["lead", "investigator", "fixer", "buyer", "supplier", "second"]));
       const seen = await view();
       assert.deepEqual([seen.view, seen.status], ["problem", "investigated"]);
       assert.match(seen.text, /₦1,570,000\s*Supplier's price/);
+      assert.match(seen.text, /₦1,460,000\s*Supplier's price/);
     });
     test("nobody needs a key, and no request carries one", async () => {
       await open("floor", "supermarket", { assistant: true });
@@ -450,14 +493,14 @@ describe("the sites in Chrome", { skip }, () => {
       assert.ok(!/month|approved the order/.test(await page.run(() => JSON.stringify(window.__nsweb.engine.history))));
     });
     test("a request that mentions private matters is stopped before any card", async () => {
-      use({ ask: "Quote 40 bags of RICE-001. Our budget is tight." });
+      use({ ask: "Quote 40 bags of RICE-001. Our budget is tight.", askSecond: "Quote 40 bags of OAK-25, we have little cash." });
       await open("floor", "supermarket", { assistant: true });
       const { cards } = await askAssistant(page, "Get a price");
       assert.deepEqual(cards, []);
       assert.equal(web.to(supplier).length, 0);
     });
     test("a quote for another quantity is refused by code", async () => {
-      use({ quoteFor: { sku: "RICE-001", quantity: 60, deliveryType: "urgent" } });
+      use({ quoteFor: { sku: "RICE-001", quantity: 60, deliveryType: "urgent" }, secondQuotes: { sku: "OAK-25", quantity: 60, deliveryType: "urgent" } });
       await open("floor", "supermarket", { assistant: true });
       await askAssistant(page, "Get a price");
       assert.ok(!/Supplier's price/.test((await view()).text));
@@ -518,8 +561,8 @@ describe("the sites in Chrome", { skip }, () => {
     await page.until(() => /What needs my attention first/.test(document.querySelector("#ns-msgs").innerText), "the question's own words");
     const quick = () => page.run(() => document.querySelector("#quick").getBoundingClientRect().height > 0);
     assert.equal(await quick(), false, "the chat has the whole panel");
-    // Say no to the supplier, and let the turn finish, so that none of its requests arrives during the next test.
-    await page.until(() => { const no = document.querySelector('.ns-consent button[data-d="decline"]'); no?.click(); return no; }, "the consent card");
+    // Say no to both suppliers, and let the turn finish, so that none of their requests arrives during the next test.
+    for (const card of ["first", "second"]) await page.until(() => { const no = document.querySelector('.ns-consent button[data-d="decline"]'); no?.click(); return no; }, `the ${card} consent card`);
     await page.until(() => !document.querySelector('.ns-inputbar[data-turn-active="true"]'), "the end of the turn");
     await page.run(() => [...document.querySelectorAll("#agent-app button")].find((node) => node.textContent.trim() === "New chat").click());
     assert.equal(await quick(), true);
@@ -613,7 +656,10 @@ describe("the sites in Chrome", { skip }, () => {
     await page.until(() => document.querySelector('.ns-consent button[data-d="allow"]'), "the card");
     const buttons = await page.run(() => [...document.querySelectorAll(".ns-consent button")].filter((node) => node.offsetParent).map((node) => node.textContent));
     assert.deepEqual(buttons, ["Allow", "Decline"]);
-    await page.run(() => document.querySelector('.ns-consent button[data-d="allow"]').click());
+    for (let card = 0; card < 2; card += 1) {
+      await page.until(() => document.querySelector('.ns-consent button[data-d="allow"]'), "the card");
+      await page.run(() => document.querySelector('.ns-consent button[data-d="allow"]').click());
+    }
     await page.until(() => /Supplier's price/.test(document.querySelector("#problem").innerText), "the supplier's price");
   });
 

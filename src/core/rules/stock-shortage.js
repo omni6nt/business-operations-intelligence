@@ -83,23 +83,29 @@ export const stockShortage = {
   /** The company's own order options. A supplier's quote replaces the estimate for its order. */
   responses({ rule, item, company, result, committed, quotes }) {
     const { onHand, perDay, slowestDeliveryDays } = result.facts;
-    const orders = item.orderOptions.map(({ quantity, delivery }) => {
-      const id = `order-${quantity}-${delivery}`;
+    const offer = ({ quantity, delivery }, quote, other) => {
+      const option = `order-${quantity}-${delivery}`;
       const terms = item.deliveries.find((entry) => entry.id === delivery);
-      const quote = quotes[id];
       const cost = quote ? quote.total : round(quantity * terms.unitCost + terms.fee);
       const arrives = quote ? quote.leadTimeDays : terms.days;
       const inTime = arrives < onHand / perDay;
       const cover = (Math.max(0, onHand - perDay * arrives) + quantity) / perDay;
       const lasts = cover > slowestDeliveryDays && cover >= rule.minimumDaysCover;
       const spare = cover - Math.max(slowestDeliveryDays, rule.minimumDaysCover);
+      // With several suppliers, an offer says whose it is.
+      const from = quote && item.alsoSoldBy?.length ? String(quote.supplier ?? "").replace(/\s*\(.*\)$/, "") : "";
       return {
-        id, kind: "order", label: `Order ${quantity} ${item.unit}, ${terms.name.toLowerCase()} delivery`,
-        cost, days: arrives, quantity, delivery, ...(quote ? { quoteId: quote.quoteId } : {}), ...fits(company, cost, committed), shouldWork: inTime && lasts,
+        id: other ? `${option}-from-${other.id}` : option, kind: "order", label: `Order ${quantity} ${item.unit}, ${terms.name.toLowerCase()} delivery${from ? `, from ${from}` : ""}`,
+        cost, days: arrives, quantity, delivery, ...(other ? { option, supplierId: other.id } : {}), ...(quote ? { quoteId: quote.quoteId } : {}), ...fits(company, cost, committed), shouldWork: inTime && lasts,
         effect: `${inTime ? "Arrives before stock runs out" : "Arrives after stock runs out"}, and then lasts ${round(cover, 1)} days.`,
         risk: !inTime ? ["high", "Stock runs out first."] : !lasts ? ["high", cover <= slowestDeliveryDays ? "Runs low again before a normal delivery could come." : "Less than your minimum cover."]
           : spare < 1 ? ["medium", "Less than a day to spare."] : ["low", "More than a day to spare."],
       };
+    };
+    const orders = item.orderOptions.flatMap((terms) => {
+      const option = `order-${terms.quantity}-${terms.delivery}`;
+      const others = (item.alsoSoldBy ?? []).filter(({ id }) => quotes[`${option}-from-${id}`]);
+      return [offer(terms, quotes[option]), ...others.map((other) => offer(terms, quotes[`${option}-from-${other.id}`], other))];
     });
     return suggest(orders, (a, b) => a.cost - b.cost);
   },

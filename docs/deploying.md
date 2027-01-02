@@ -6,12 +6,12 @@ You need Node.js 20 or newer and a free Vercel account.
 npm run deploy
 ```
 
-It signs you in to Vercel, shows which account it is, and waits for you to type `yes`. Then it creates two projects, builds both sites with each other's real addresses, publishes them, and checks the live sites. Run it again after any change.
+It signs you in to Vercel, shows which account it is, and waits for you to type `yes`. Then it creates three projects, builds the sites with each other's real addresses, publishes them, and checks the live sites. Run it again after any change.
 
 To check the live sites later:
 
 ```bash
-npm run check:live -- https://your-countersign.vercel.app https://your-supplier.vercel.app
+npm run check:live -- https://your-countersign.vercel.app https://your-supplier.vercel.app https://your-second-supplier.vercel.app
 ```
 
 ## Turning on the AI chat

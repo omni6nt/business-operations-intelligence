@@ -1,0 +1,19 @@
+/* A grain sack, printed in two inks. Nothing like the other two sites. */
+@font-face { font-family: "Sack"; src: url("./fonts/bowlby-one-latin.woff2") format("woff2"); font-display: swap; }
+:root { --ink: #4a0f3c; --stripe: #d9255e; --sack: #ffe3ee; --light: #fff6fa; color-scheme: light; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--sack); color: var(--ink); font: 400 17px/1.55 Verdana, "Segoe UI", Roboto, sans-serif; }
+h1, h2, h3, p { margin: 0; } h1, h2, h3 { font-family: "Sack", Impact, sans-serif; font-weight: 400; line-height: 1.05; }
+main { width: min(980px, 100% - 40px); margin: auto; } section { margin-top: 56px; } h2 { font-size: 28px; } a { color: inherit; }
+.sack { margin-top: 0; padding: 56px 32px 48px; text-align: center; background: linear-gradient(90deg, var(--stripe) 0 14px, transparent 14px 26px, var(--stripe) 26px 32px, transparent 32px calc(100% - 32px), var(--stripe) calc(100% - 32px) calc(100% - 26px), transparent calc(100% - 26px) calc(100% - 14px), var(--stripe) calc(100% - 14px)) var(--light); border-bottom: 4px dashed var(--ink); }
+.sack h1 { font-size: clamp(46px, 11vw, 118px); color: var(--stripe); } .goods { margin-top: 10px; font-size: clamp(20px, 3vw, 30px); font-weight: 700; } .sack p:not(.goods) { max-width: 50ch; margin: 18px auto 0; } .sack .demo { font-size: 15px; }
+.products { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 40px; } .products h3 { font-size: 24px; } .code { margin: 4px 0 12px; }
+table { width: 100%; margin-bottom: 12px; border-collapse: collapse; } :is(th, td) { padding: 9px 8px 9px 0; border-bottom: 2px solid var(--ink); text-align: left; } thead th { font-size: 14px; font-weight: 400; }
+.desk { display: grid; grid-template-columns: 320px 1fr; gap: 40px; align-items: start; } form { display: grid; gap: 14px; } label { display: grid; gap: 4px; font-size: 15px; font-weight: 700; }
+input, select { min-height: 46px; padding: 8px 12px; border: 2px solid var(--ink); border-radius: 0; background: #fff; color: inherit; font: inherit; }
+button { min-height: 48px; padding: 10px 20px; border: 0; background: var(--ink); color: #fff; font: 700 17px Verdana, "Segoe UI", Roboto, sans-serif; cursor: pointer; } button:hover { background: #a81747; } button:disabled { opacity: .5; } :focus-visible { outline: 3px solid #a81747; outline-offset: 2px; }
+#quote-result { padding: 26px 30px; background: #fff; border: 2px solid var(--ink); } #quote-result h3 { font-size: 22px; } dl { display: grid; grid-template-columns: 1fr auto; gap: 8px 20px; margin: 14px 0; } dd { margin: 0; text-align: right; font-weight: 700; } .total { padding-top: 8px; border-top: 2px solid var(--ink); font-size: 21px; }
+.agents p { max-width: 66ch; margin: 10px 0; }
+#agent-app { --ns-primary: #4a0f3c; --ns-accent: #4a0f3c; --ns-fg: #4a0f3c; --ns-muted: #7a4a6c; --ns-border: #d9a9c0; --ns-bg: #fff; --ns-panelbg: #fff; display: grid; gap: 12px; } #agent-app [data-ns-slot="header"] { display: none; } #agent-app [data-ns-slot="chat"] { height: 440px; } #agent-app button { min-height: 0; font-size: 15px; }
+footer { margin-top: 64px; padding: 26px 20px; background: var(--ink); color: #fff; text-align: center; font-size: 15px; }
+@media (max-width: 760px) { .desk { grid-template-columns: 1fr; } section { margin-top: 40px; } .sack { padding: 40px 44px 36px; } }

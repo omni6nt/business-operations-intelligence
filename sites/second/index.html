@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A fictional grain merchant's website, for the Countersign demonstration.">
+  <title>Oakmere Foods (demo supplier)</title>
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="agent-manifest" href="./agent-manifest.json">
+  <script type="module" src="./supplier.js"></script>
+  <script type="module" src="./assistant.js"></script>
+</head>
+<body>
+  <main>
+    <section class="sack">
+      <h1>Oakmere Foods</h1>
+      <p class="goods">Rice and beans by the sack</p>
+      <p>We charge less because our vans leave only when they are full. If you need it tomorrow, ask somebody else too.</p>
+      <p class="demo">A fictional company with invented prices. Nobody can place an order here.</p>
+    </section>
+    <section class="products" aria-label="Products">{{products}}</section>
+    <section class="desk">
+      <form id="quote-form">
+        <h2>Ask for a price</h2>
+        <label>Product<select name="sku">{{options}}</select></label>
+        <label>How many sacks<input name="quantity" type="number" min="1" max="500" value="40" required></label>
+        <label>Delivery<select name="deliveryType"></select></label>
+        <button type="submit">Ask for a price</button>
+      </form>
+      <div id="quote-result" aria-live="polite"><p>Our answer appears here.</p></div>
+    </section>
+    <section class="agents">
+      <h2>Your agent can ask too</h2>
+      <p>It sends a product code, a quantity and a delivery type, and gets the same price as this form. We never ask what you can afford. <a href="{{origin_buyer}}/">Countersign</a> asks us this way.</p>
+      <p id="assistant-status" role="status">Starting the sales desk…</p>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <div data-ns-slot="chat"></div>
+        <details><summary>AI settings and activity</summary><div data-ns-slot="settings"></div><div data-ns-slot="agents"></div></details>
+      </div>
+    </section>
+  </main>
+  <footer>Oakmere Foods is a fictional supplier, made for the Countersign demonstration.</footer>
+</body>
+</html>

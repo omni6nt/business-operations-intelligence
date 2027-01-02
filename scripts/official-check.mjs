@@ -1,4 +1,4 @@
-// Runs the challenge's own checks on both sites, on this computer.
+// Runs the challenge's own checks on every site, on this computer.
 //
 //   node scripts/official-check.mjs <folder of a cognizant-ai-labs/agentic-web clone> [--own-key]
 //
@@ -17,8 +17,8 @@ if (!clone) {
   process.exit(2);
 }
 const skill = path.join(clone, "skills/agentify-website/scripts");
-// Different host names, as the official guide advises for two linked local sites.
-const origins = { buyer: "http://localhost:8201", supplier: "http://127.0.0.1:8202" };
+// Different host names, as the official guide advises for linked local sites.
+const origins = { buyer: "http://localhost:8201", supplier: "http://127.0.0.1:8202", second: "http://127.0.0.1:8203" };
 const out = await mkdtemp(path.join(tmpdir(), "business-ops-official-"));
 const servers = [];
 let failures = 0;
@@ -43,7 +43,9 @@ try {
   for (const [site, origin] of Object.entries(origins)) {
     check(`check_site.mjs ${site}`, [path.join(clone, "conformance/check_site.mjs"), `${origin}/`, "--local-site", "--scripted-only"], /^(FAIL|REVIEW|WARN|Result)|\b(FAIL|REVIEW|WARN)\b/);
   }
-  check("check_partner.mjs buyer -> supplier", [path.join(skill, "check_partner.mjs"), `${origins.supplier}/harbour_wholesale`, "--origin", origins.buyer], /^(OK|ERROR|WARNING)/);
+  for (const [site, network] of [["supplier", "harbour_wholesale"], ["second", "oakmere_foods"]]) {
+    check(`check_partner.mjs buyer -> ${site}`, [path.join(skill, "check_partner.mjs"), `${origins[site]}/${network}`, "--origin", origins.buyer], /^(OK|ERROR|WARNING)/);
+  }
 } finally {
   for (const server of servers) server.kill();
   await rm(out, { recursive: true, force: true });

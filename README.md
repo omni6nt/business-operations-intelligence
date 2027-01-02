@@ -2,7 +2,7 @@
 
 **Countersign reads a business's records, finds what is going wrong and compares the fixes. A person approves one exact fix. It stays open until new records prove that it worked.**
 
-Try it: [Countersign](https://countersign-floor.vercel.app) and its supplier, [Harbour Wholesale](https://harbour-wholesale-demo.vercel.app). No account and no AI key.
+Try it: [Countersign](https://countersign-floor.vercel.app) and two suppliers that it can ask, [Harbour Wholesale](https://harbour-wholesale-demo.vercel.app) and [Oakmere Foods](https://oakmere-foods-demo.vercel.app). No account and no AI key.
 
 ![The floor of a small supermarket, with three problems marked](docs/images/floor.png)
 
@@ -11,12 +11,12 @@ A shop, a small factory and a guesthouse fail in the same quiet ways: stock runs
 Countersign is an open agentic website for that. Open it and you are on the floor of a working company, drawn from its own records.
 
 1. **Look.** The round checks every department with fixed rules, not AI. Each problem shows its records, how sure it is, and what the records cannot tell.
-2. **Choose.** Fixes are compared on cost, time, risk and your own limits. One press asks the supplier's own website for its real price.
+2. **Choose.** Fixes are compared on cost, time, risk and your own limits. One press asks every supplier's own website for its price. In the sample shop the cheaper supplier is slower, so its rice would come after the shelf is empty, and the rules suggest the other one.
 3. **Countersign.** You approve one exact fix, once.
 4. **Do it.** A person does the work and writes down what was done.
 5. **Prove it.** Only new records can close the problem. When a supplier sold you the fix, its website says what it delivered, and your own count has to agree: 40 bags on its note and 38 on your shelf is not fixed. If the records say it did not work, the problem opens again with its history.
 
-The three sample companies, the supplier and their figures are fictional. Your own shop is not.
+The three sample companies, the two suppliers and their figures are fictional. Your own shop is not.
 
 ## Who decides what
 
@@ -48,9 +48,9 @@ Other agentic sites can use the engine too. Countersign shares one action with e
 Node.js 20 or newer. No packages to install.
 
 ```bash
-npm run dev      # Countersign at http://localhost:8201, its supplier at http://127.0.0.1:8202
+npm run dev      # Countersign at http://localhost:8201, its suppliers at http://127.0.0.1:8202 and :8203
 npm test         # browser tests also need Node.js 22 and Chrome
-npm run deploy   # publish both sites to your own Vercel account
+npm run deploy   # publish the three sites to your own Vercel account
 ```
 
 ## Where things are
@@ -63,6 +63,7 @@ npm run deploy   # publish both sites to your own Vercel account
 | `companies` | The three sample companies |
 | `sites/buyer` | Countersign: the floor, the steps, and its agents |
 | `sites/supplier` | Harbour Wholesale, a separate fictional supplier with its own agent |
+| `sites/second` | Oakmere Foods, another one: its own prices, product codes, agent and look. How a supplier answers is shared code, in `sites/supplier` |
 | `scripts` | Build, local server, publishing and checks |
 | `vendor/agentic-web` | The official runtime, unmodified |
 
@@ -82,6 +83,6 @@ Made for the Open Agentic Web Challenge. The first commit is from 29 December 20
 
 | New for Countersign | Reused |
 |---|---|
-| The engine, its rules, fixes and proof. The approval workflow and session. Both websites and their agents, the floor, the shared check, the three sample companies | The challenge's official runtime, unmodified, in `vendor/agentic-web` |
+| The engine, its rules, fixes and proof. The approval workflow and session. The three websites and their agents, the floor, the shared check, the three sample companies | The challenge's official runtime, unmodified, in `vendor/agentic-web` |
 | The tests of all of these | The browser test harness and the first version of the build script, from the author's earlier project `omni6nt/service-notice-network` |
-| | The Archivo typeface |
+| | The Archivo and Bowlby One typefaces |

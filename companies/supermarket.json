@@ -79,7 +79,8 @@
         "supplier": {
           "id": "harbour_wholesale",
           "sku": "RICE-001"
-        }
+        },
+        "alsoSoldBy": [{ "id": "oakmere_foods", "sku": "OAK-25" }]
       },
       {
         "id": "facilities-budget",

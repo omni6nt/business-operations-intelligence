@@ -1,4 +1,4 @@
-// Builds the two sites into dist/, one folder per origin.
+// Builds the sites into dist/, one folder per origin.
 //
 //   node scripts/build-sites.mjs [--origins <file>] [--out <folder>]
 //
@@ -10,6 +10,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
+import { PRODUCTS as SECOND_PRODUCTS } from "../sites/second/lib/pricing.js";
 import { PRICE_REFERENCE, PRODUCTS } from "../sites/supplier/lib/pricing.js";
 
 const run = promisify(execFile);
@@ -22,16 +23,24 @@ const PUBLIC_FILES = ["agent-manifest\\.json", "links\\.json", "agent-mcp\\.json
 // A cruse block would let a model draw forms in the chat. It stays off.
 const EXPECTED_WARNING = 'WARNING: No "cruse" block. The render_cruse tool and generative UI context will be off.';
 
+/** The demo's suppliers. Each is its own website, with its own products, agent and look. */
+const SELLERS = [
+  { site: "supplier", network: "harbour_wholesale", name: "Harbour Wholesale", frontMan: "quotation_agent", products: PRODUCTS, files: ["warehouse.js", "check-with-countersign.js"] },
+  { site: "second", network: "oakmere_foods", name: "Oakmere Foods", frontMan: "sales_desk", products: SECOND_PRODUCTS, files: ["fonts/bowlby-one-latin.woff2", "fonts/LICENSE.txt"] },
+];
+/** How a supplier answers is the same code on every supplier's site, over its own prices. */
+const SELLER_CODE = ["supplier.js", "assistant.js", "site-actions.js", "quote-action.js", "bridge/bridge-actions.js", "lib/quote.js", "api/quote.js", "package.json"];
+
 /** @param funded whether this site pays for the AI chat. Without it, visitors may connect their own. */
 export async function buildSites({ out = path.join(ROOT, "dist"), origins, funded = true } = {}) {
   const map = origins ?? JSON.parse(await readFile(path.join(SITES, "origins.json"), "utf8"));
-  for (const site of ["buyer", "supplier"]) {
+  for (const site of ["buyer", ...SELLERS.map(({ site }) => site)]) {
     if (!map[site] || new URL(map[site]).origin !== map[site]) {
       throw new Error(`origins: ${site} needs an exact origin such as https://${site}.example`);
     }
   }
-  if (map.buyer === map.supplier) throw new Error("origins: the two sites need different origins");
-  const values = { origin_buyer: map.buyer, origin_supplier: map.supplier };
+  if (new Set(Object.values(map)).size !== Object.keys(map).length) throw new Error("origins: the sites need different origins");
+  const values = { origin_buyer: map.buyer, origin_supplier: map.supplier, origin_second: map.second };
   await rm(out, { recursive: true, force: true });
 
   // The sample companies are whatever companies/index.json lists.
@@ -53,28 +62,29 @@ export async function buildSites({ out = path.join(ROOT, "dist"), origins, funde
   }
   for (const size of [192, 512]) await copy(path.join(SITES, `buyer/icon-${size}.png`), path.join(buyer, `icon-${size}.png`));
   await cp(path.join(SITES, "buyer/fonts"), path.join(buyer, "fonts"), { recursive: true });
-  const suppliers = [{ id: "harbour_wholesale", name: "Harbour Wholesale", link: `${map.supplier}/`, network: `${map.supplier}/harbour_wholesale` }];
+  const suppliers = await Promise.all(SELLERS.map(async ({ site, network, name }) => ({
+    id: network, name, link: `${map[site]}/`, network: `${map[site]}/${network}`, quoteField: (await import(`../sites/${site}/lib/pricing.js`)).SUPPLIER.quoteField,
+  })));
   await writeFile(path.join(buyer, "config.js"),
     `// Written by scripts/build-sites.mjs. Do not edit.\nexport const SUPPLIERS = Object.freeze(${JSON.stringify(suppliers, null, 2)});\nexport const COMPANIES = Object.freeze(${JSON.stringify(companies, null, 2)});\nexport const SITE_PAYS_FOR_AI = ${funded};\n`);
   await buildNetwork("buyer", buyer, values, {
     network: "countersign", brand: "Countersign (demo)", frontMan: "floor_lead",
-    peers: [map.supplier], actions: ["read_floor", "read_problem", "compare_fixes", "show_problem", "use_quote"], payer: map.buyer, funded,
+    peers: SELLERS.map(({ site }) => map[site]), actions: ["read_floor", "read_problem", "compare_fixes", "show_problem", "use_quote"], payer: map.buyer, funded,
     theme: { primary: "#1c2a78" },
   });
 
-  const supplier = path.join(out, "supplier");
-  // The supplier's page shows the same terms that its quotes use.
-  values.reference_url = PRICE_REFERENCE.url;
   const naira = (value) => `₦${value.toLocaleString("en-NG")}`;
-  values.products = Object.entries(PRODUCTS).map(([sku, { name, unit, bulk, deliveries }]) => `<article data-sku="${sku}"><h3>${name}</h3><p class="code">${sku}</p><table><thead><tr><th scope="col">Delivery</th><th scope="col">Each</th><th scope="col">Fee</th><th scope="col">Arrives</th></tr></thead><tbody>${Object.values(deliveries).map((terms) => `<tr><th scope="row">${terms.name}</th><td>${naira(terms.unitPrice)}</td><td>${naira(terms.deliveryFee)}</td><td>${terms.leadTimeDays} ${terms.leadTimeDays === 1 ? "day" : "days"}</td></tr>`).join("")}</tbody></table><p>From ${bulk.from} ${unit}: ${naira(bulk.unitPrice)} each.</p></article>`).join("");
-  await addFiles("supplier", supplier, [
-    "index.html", "styles.css", "supplier.js", "warehouse.js", "check-with-countersign.js", "assistant.js", "site-actions.js", "quote-action.js",
-    "bridge/bridge-actions.js", "lib/quote.js", "lib/pricing.js", "api/quote.js", "package.json",
-  ], values);
-  await buildNetwork("supplier", supplier, values, {
-    network: "harbour_wholesale", brand: "Harbour Wholesale (demo supplier)", frontMan: "quotation_agent", payer: map.buyer, funded,
-    peers: [], frames: [map.buyer], actions: ["get_quote"],
-  });
+  for (const { site, network, name, frontMan, products, files } of SELLERS) {
+    const folder = path.join(out, site);
+    // A supplier's page shows the same terms that its quotes use.
+    const terms = {
+      ...values, reference_url: PRICE_REFERENCE.url, options: Object.entries(products).map(([sku, product]) => `<option value="${sku}">${product.name}</option>`).join(""),
+      products: Object.entries(products).map(([sku, { name: title, unit, bulk, deliveries }]) => `<article data-sku="${sku}"><h3>${title}</h3><p class="code">${sku}</p><table><thead><tr><th scope="col">Delivery</th><th scope="col">Each</th><th scope="col">Fee</th><th scope="col">Arrives</th></tr></thead><tbody>${Object.values(deliveries).map((way) => `<tr><th scope="row">${way.name}</th><td>${naira(way.unitPrice)}</td><td>${naira(way.deliveryFee)}</td><td>${way.leadTimeDays} ${way.leadTimeDays === 1 ? "day" : "days"}</td></tr>`).join("")}</tbody></table><p>From ${bulk.from} ${unit}: ${naira(bulk.unitPrice)} each.</p></article>`).join(""),
+    };
+    await addFiles(site, folder, ["index.html", "styles.css", "lib/pricing.js", ...files], terms);
+    await addFiles("supplier", folder, SELLER_CODE, terms);
+    await buildNetwork(site, folder, values, { network, brand: `${name} (demo supplier)`, frontMan, payer: map.buyer, funded, peers: [], frames: [map.buyer], actions: ["get_quote"] });
+  }
   return { out, origins: map };
 }
 
@@ -89,9 +99,10 @@ async function addFiles(site, dir, files, values) {
 }
 
 async function render(from, to, values) {
+  if (from.endsWith(".woff2")) return copy(from, to);
   const text = await readFile(from, "utf8");
   await mkdir(path.dirname(to), { recursive: true });
-  await writeFile(to, text.replace(/\{\{(\w+)\}\}/g, (whole, key) => {
+  return writeFile(to, text.replace(/\{\{(\w+)\}\}/g, (whole, key) => {
     if (!Object.hasOwn(values, key)) throw new Error(`${from}: no value for ${whole}`);
     return values[key];
   }));
@@ -110,7 +121,7 @@ async function buildNetwork(site, dir, values, { network, brand, frontMan, peers
     brand,
     ...(theme ? { theme } : {}),
     networks: [{ name: network, front_man: frontMan, hocon: `./${network}.network.json`, description, sample_queries }],
-    // The buyer's site pays for the chat on both sites, when it has credit. A visitor may always use their own.
+    // The buyer's site pays for the chat on every site, when it has credit. A visitor may always use their own.
     llm_router: funded ? { base_url: `${payer}/api/ai/v1`, publisher_funded: true, mock: false, byok_router: ROUTER } : { base_url: ROUTER, publisher_funded: false, mock: false, byok_router: ROUTER },
     allowed_peers: peers,
     peer_policy: {
@@ -166,5 +177,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   };
   const file = option("--origins");
   const { out, origins } = await buildSites({ out: option("--out"), origins: file ? JSON.parse(await readFile(file, "utf8")) : undefined });
-  console.log(`Built in ${out}:\n  buyer     ${origins.buyer}\n  supplier  ${origins.supplier}`);
+  console.log([`Built in ${out}:`, ...Object.entries(origins).map(([site, origin]) => `  ${site.padEnd(9)} ${origin}`)].join("\n"));
 }

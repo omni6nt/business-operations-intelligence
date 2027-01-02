@@ -3,9 +3,9 @@
 import { act, app, go, itemOf, problemOf, refresh, toast, ui } from "./app.js";
 import { chart } from "./charts.js";
 import { SITE_PAYS_FOR_AI } from "./config.js";
-import { explain, quoteRequest, waysFor } from "./lib/core/respond.js";
+import { explain, waysFor } from "./lib/core/respond.js";
 import { askPrice, sendOrder, whatsApp } from "./messages.js";
-import { askForNote, askForQuote, supplierOf } from "./supplier.js";
+import { askForNote, askForQuotes, requestsFor, supplierOf } from "./supplier.js";
 import { button, duration, field, h, inUnit, money, recordsTable, toneOf, TONES, validFor, valuesOf, when } from "./parts.js";
 import { recordForm } from "./views.js";
 
@@ -65,12 +65,15 @@ function choose({ session, company, rule, result, item, problem }) {
   const supplier = supplierOf(item);
   // A supplier with no website of this kind is asked by a person, and the answer is written down.
   const byHand = !supplier && picked.kind === "order";
-  const request = supplier && quoteRequest(company, rule, picked);
+  const asks = supplier ? requestsFor({ company, rule, item, response: picked }) : [];
+  // Every supplier's offer for the same quantity and delivery.
+  const optionOf = ({ option, id }) => option ?? id;
+  const offers = supplier ? responses.filter((response) => response.quoteId && optionOf(response) === optionOf(picked)).sort((a, b) => a.cost - b.cost) : [];
   const quote = picked.quoteId && problem.quotes[picked.id];
   return [
     failed && h("p", { class: "warning" }, `${failed.what}. ${failed.text}`),
     quote?.told && h("div", { class: "quoted" }, h("h3", {}, `What ${quote.supplier} told you`), h("p", {}, `${money(company, quote.total)} for ${quote.quantity} ${item.unit}, in ${duration(quote.leadTimeDays)}. This price is ${validFor(quote.validUntil)}.`), h("p", { class: "small" }, "Somebody typed this in, and nothing was ordered.")),
-    quote && !quote.told && exchange({ company, item, supplier, quote, by: problem.history.findLast(({ what }) => what === "Supplier quoted").by }),
+    offers.length > 0 && exchange({ company, item, offers, quotes: problem.quotes }),
     chart({ company, item, result, response: picked }),
     h("div", { class: "options", role: "radiogroup", "aria-label": "Fixes" }, responses.map((response) => h("label", { class: "option", "data-response": response.id, "data-risk": response.risk[0], "data-fits": fitsLimits(response) },
       h("input", { type: "radio", name: "response", value: response.id, checked: response === picked, onchange: () => { ui.picked = response.id; refresh(); document.querySelector(`[data-response="${response.id}"] input`)?.focus(); } }),
@@ -81,8 +84,8 @@ function choose({ session, company, rule, result, item, problem }) {
       !fitsLimits(response) && h("span", { class: "over" }, limitText(response))))),
     h("div", { class: "actions" },
       button("Take this to countersign", () => { ui.picked = null; act({ do: "propose", rule, response: picked.id }); }, { class: "primary", disabled: !fitsLimits(picked) }),
-      request && button(quote ? "Ask for a new price" : `Ask ${supplier.name} for its price`, (event) => getQuote({ item, request, rule, response: picked, trigger: event.currentTarget }), { id: "get-quote" }),
-      request && !quote && SITE_PAYS_FOR_AI && button("Or have the AI agents ask", () => document.dispatchEvent(new CustomEvent("ask-agents", { detail: `Get the supplier's price for the best fix for ${item.name}` })), { id: "agents-ask" }),
+      asks.length > 0 && button(asks.length > 1 ? (offers.length ? "Ask for new prices" : "Ask both suppliers for their prices") : quote ? "Ask for a new price" : `Ask ${supplier.name} for its price`, (event) => getQuotes({ item, asks, rule, response: picked, trigger: event.currentTarget }), { id: "get-quote" }),
+      asks.length > 0 && !offers.length && SITE_PAYS_FOR_AI && button("Or have the AI agents ask", () => document.dispatchEvent(new CustomEvent("ask-agents", { detail: `Get ${asks.length > 1 ? "both suppliers' prices" : "the supplier's price"} for the best fix for ${item.name}` })), { id: "agents-ask" }),
       byHand && whatsApp("Ask your supplier on WhatsApp", askPrice(item, picked), { phone: item.phone })),
     byHand && priceForm({ rule, item, response: picked, quote, company }),
   ];
@@ -97,20 +100,36 @@ const priceForm = ({ rule, item, response, quote, company }) => h("details", { c
   if (act({ do: "price", rule, response: response.id, supplier, total: Number(total), days: Number(days) }).ok) toast("Written down. The fixes now use this price.");
 } }, h("div", { class: "pair" }, field("Supplier", "supplier", { value: told }), field(`Price for all ${response.quantity} ${item.unit} (${company.currency})`, "total", { type: "number", min: "0.01", step: "any" }), field("Days until it arrives", "days", { type: "number", min: "0.1", max: "365", step: "any" })), h("button", { type: "submit" }, "Use this price")));
 
-/** What the two websites said to each other. */
-const exchange = ({ company, item, supplier, quote, by }) => h("div", { class: "quoted" }, h("h3", {}, "Two websites just talked"),
-  h("dl", {}, h("dt", {}, "Countersign asked"), h("dd", {}, `A price for ${quote.quantity} ${item.unit} (${quote.sku}), ${quote.deliveryType} delivery`),
-    h("dt", {}, `${by} answered`), h("dd", {}, `${money(company, quote.total)}, in ${duration(quote.leadTimeDays)}. Quote ${quote.quoteId}, ${validFor(quote.validUntil)}`)),
-  h("p", { class: "small" }, "Nothing was ordered, and nothing else about this company was sent. ", supplier && h("a", { href: supplier.link, target: "_blank", rel: "noopener" }, `Visit ${supplier.name}`)));
+/** What the websites said to each other, and what each offer would mean here. */
+const exchange = ({ company, item, offers, quotes }) => {
+  const shown = offers.map((response) => ({ response, quote: quotes[response.id], supplier: supplierOf(item, response.supplierId) }));
+  const [{ response: cheapest, quote: { quantity, deliveryType } }, ...others] = shown;
+  const good = (response) => response.shouldWork && fitsLimits(response);
+  return h("div", { class: "quoted" }, h("h3", {}, `${shown.length > 1 ? "Three" : "Two"} websites just talked`),
+    h("p", {}, `Countersign asked for a price for ${quantity} ${item.unit}, ${deliveryType} delivery.`),
+    h("div", { class: "offers" }, shown.map(({ response, quote, supplier }) => h("div", { "data-works": good(response), "data-offer": response.id },
+      h("span", {}, `${supplier.name} answered`), h("strong", {}, money(company, quote.total)), h("b", {}, `Comes in ${duration(quote.leadTimeDays)}`),
+      h("span", { class: "verdict" }, !fitsLimits(response) ? limitText(response) : response.effect), h("small", {}, `${quote.sku}. Quote ${quote.quoteId}, ${validFor(quote.validUntil)}. `, h("a", { href: supplier.link, target: "_blank", rel: "noopener" }, "Visit its website"))))),
+    !good(cheapest) && others.some(({ response }) => good(response)) && h("p", {}, h("strong", {}, `The cheapest offer is not suggested. ${fitsLimits(cheapest) ? cheapest.risk[1] : limitText(cheapest)}`)),
+    h("p", { class: "small" }, "Nothing was ordered, and nothing else about this company was sent."));
+};
 
-async function getQuote({ item, request, rule, response, trigger }) {
+async function getQuotes({ item, asks, rule, response, trigger }) {
   const words = trigger.textContent;
   try {
-    const answer = await askForQuote({ item, request, onApproved: () => { trigger.disabled = true; trigger.textContent = "Asking their website…"; } });
-    if (!answer) return toast("You cancelled. Nobody was contacted.");
-    ui.picked = response.id;
-    const taken = act({ do: "quote", rule, response: response.id, ...answer });
-    if (taken.ok) toast(`${answer.supplier} answered. The fixes now use its price.`);
+    const answers = await askForQuotes({ item, asks, onApproved: () => { trigger.disabled = true; trigger.textContent = asks.length > 1 ? "Asking their websites…" : "Asking their website…"; } });
+    if (!answers) return toast("You cancelled. Nobody was contacted.");
+    // With one supplier, stay on this fix. With several, the rules may now suggest another.
+    ui.picked = asks.length > 1 ? null : response.id;
+    const problems = [];
+    const came = [];
+    for (const { supplier, from, quote, problem } of answers) {
+      const taken = quote ? act({ do: "quote", rule, response: response.option ?? response.id, supplier, from, quote }, { quiet: true }) : { ok: false, problems: [problem] };
+      if (taken.ok) came.push(supplier); else problems.push(`${asks.length > 1 ? `${supplier}: ` : ""}${taken.problems.join(" ")}`);
+    }
+    if (came.length) refresh();
+    if (problems.length) toast(`${problems.join(" ")} Nothing was ordered.`, "failed");
+    else toast(`${came.join(" and ")} answered. The fixes now use ${came.length > 1 ? "their prices" : "its price"}.`);
   } catch (error) {
     toast(`${error.message} Nothing was ordered.`, "failed");
   }
@@ -177,7 +196,7 @@ function prove({ session, company, rule, item, problem, result }) {
   const { outcome, required, reason, missing } = session.outcome(rule);
   const { response } = problem.approval;
   const { claim } = problem;
-  const supplier = response.quoteId ? supplierOf(item) : null;
+  const supplier = response.quoteId ? supplierOf(item, response.supplierId) : null;
   const byHand = problem.quotes[response.id]?.told ? problem.quotes[response.id] : null;
   const real = session.live && response.kind === "order";
   const ways = waysFor(company, rule, response);

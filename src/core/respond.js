@@ -25,11 +25,21 @@ export function responsesTo({ company, entries, now, finding, committed = 0, quo
   return type.responses({ ...context, entries, now, result: finding, committed, quotes });
 }
 
-/** The exact request a supplier can price, or null when the response is not an order from one. */
-export function quoteRequest(company, ruleId, response) {
-  const { item } = parts(company, ruleId);
-  return response.kind === "order" && item.supplier ? { sku: item.supplier.sku, quantity: response.quantity, deliveryType: response.delivery } : null;
+/** Everyone that sells an item and has a website to ask, the company's usual one first. */
+export const sellersOf = (item) => [item.supplier, ...(item.alsoSoldBy ?? [])].filter(Boolean);
+
+/** The exact request one supplier can price, or null when it cannot. Without an id, it is the usual one. */
+export function quoteRequest(company, ruleId, response, supplierId) {
+  const sellers = sellersOf(parts(company, ruleId).item);
+  const seller = supplierId ? sellers.find(({ id }) => id === supplierId) : sellers[0];
+  return response.kind === "order" && seller ? { sku: seller.sku, quantity: response.quantity, deliveryType: response.delivery } : null;
 }
+/** Where a supplier's quote is kept: the usual one replaces the estimate, and each other one is a fix of its own. */
+export const quoteKey = (company, ruleId, response, supplierId) => {
+  const { item } = parts(company, ruleId);
+  const option = response.option ?? response.id;
+  return !supplierId || supplierId === item.supplier?.id ? option : `${option}-from-${supplierId}`;
+};
 
 /** The ways things can go that a simulation can show: true as planned, false badly, and any of the rule's own. */
 export const waysFor = (company, ruleId, response) => [true, false, ...(parts(company, ruleId).type.ways?.(response) ?? [])];

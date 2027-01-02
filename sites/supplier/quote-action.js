@@ -1,10 +1,10 @@
 // The supplier's one agent capability. It uses the same createQuote as POST /api/quote, so
 // both give the same prices. It creates no order and takes nothing about the buyer.
-import { PRODUCTS } from "./lib/pricing.js";
+import { PRODUCTS, SUPPLIER } from "./lib/pricing.js";
 import { createDeliveryNote, createQuote, referenceFor } from "./lib/quote.js";
 
 /** Private field that carries the exact quote back, beside the text a model writes. */
-export const QUOTE_FIELD = "supplier_quote";
+export const QUOTE_FIELD = SUPPLIER.quoteField;
 
 /** @param availability "local-only" for this page, "bridge" for the sites in callerOrigins. */
 export function quoteAction(availability, callerOrigins = []) {

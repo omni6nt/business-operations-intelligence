@@ -3,7 +3,7 @@
 // A step is something a person did. take() either refuses it, or returns the problem as it is
 // afterwards. No step can ask for "resolved": only checkOutcome() leads there.
 import { noteProblem, quoteProblem } from "./core/quote.js";
-import { checkOutcome, quoteRequest, responsesTo } from "./core/respond.js";
+import { checkOutcome, quoteKey, quoteRequest, responsesTo } from "./core/respond.js";
 import { DAY, isObject, numberProblem, parseTime, textProblem } from "./core/values.js";
 
 export const STATUS = Object.freeze({
@@ -43,14 +43,15 @@ const STEPS = {
   /** A supplier's price for one exact order. It replaces the estimate, and any choice is made again. */
   quote: {
     from: BEFORE_APPROVAL, otherwise: "A response has already been approved.",
-    run(problem, { response: id, supplier, quote }, view) {
+    run(problem, { response: id, supplier, from, quote }, view) {
       const found = current(problem, view);
       if (!found.ok) return found;
-      const request = quoteRequest(view.company, problem.rule, found.responses.find((entry) => entry.id === id) ?? {});
+      const response = found.responses.find((entry) => entry.id === id) ?? {};
+      const request = quoteRequest(view.company, problem.rule, response, from);
       if (!request) return refuse("There is no supplier to ask about that response.");
       const wrong = textProblem(supplier, { max: 60 }) ? "The supplier's name is missing." : quoteProblem(quote, request, Date.parse(view.device));
       if (wrong) return refuse(wrong);
-      const next = { ...problem, status: problem.status === "awaiting" ? "investigated" : problem.status, proposed: null, quotes: { ...problem.quotes, [id]: quote } };
+      const next = { ...problem, status: problem.status === "awaiting" ? "investigated" : problem.status, proposed: null, quotes: { ...problem.quotes, [quoteKey(view.company, problem.rule, response, from)]: quote } };
       return done(log(next, view, { what: "Supplier quoted", by: supplier, text: `${quote.quoteId}. Nothing was ordered`, quote }));
     },
   },

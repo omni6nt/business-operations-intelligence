@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { buildSites } from "../../scripts/build-sites.mjs";
 import { approveRequest } from "../../src/approval.js";
 import { requestQuoteFromAgentSite } from "../../src/supplier-agent.js";
+import { PRODUCTS as SECOND_PRODUCTS } from "../../sites/second/lib/pricing.js";
 import { PRICE_REFERENCE, PRODUCTS } from "../../sites/supplier/lib/pricing.js";
 import { createQuote } from "../../sites/supplier/lib/quote.js";
 import { Session } from "../../src/session.js";
@@ -39,11 +40,11 @@ describe("built sites", () => {
   });
   after(() => rm(out, { recursive: true, force: true }));
 
-  test("the buyer may call only the supplier, and the supplier calls no one", async () => {
+  test("the buyer may call only the suppliers, and they call no one", async () => {
     const buyer = await json("buyer/agent-manifest.json");
     const supplier = await json("supplier/agent-manifest.json");
-    assert.deepEqual(buyer.allowed_peers, [origins.supplier]);
-    assert.deepEqual(supplier.allowed_peers, []);
+    assert.deepEqual(buyer.allowed_peers, [origins.supplier, origins.second]);
+    for (const site of ["supplier", "second"]) assert.deepEqual((await json(`${site}/agent-manifest.json`)).allowed_peers, []);
     assert.equal(buyer.peer_policy.mode, "closed");
     assert.equal(supplier.peer_policy.mode, "closed");
   });
@@ -51,7 +52,7 @@ describe("built sites", () => {
   test("the buyer shares only its stateless check, with everyone, and the supplier a price and a delivery note with the buyer", async () => {
     const shared = async (site) => { const list = []; (await load(`${site}/bridge/bridge-actions.js`)).registerActions({ register: (action) => list.push(action) }); return list.map(({ name, effect, callerOrigins, availability }) => ({ name, effect, callerOrigins, availability })); };
     assert.deepEqual(await shared("buyer"), [{ name: "check_operations", effect: "read", callerOrigins: ["*"], availability: "bridge" }]);
-    assert.deepEqual(await shared("supplier"), ["get_quote", "get_delivery_note"].map((name) => ({ name, effect: "read", callerOrigins: [origins.buyer], availability: "bridge" })));
+    for (const site of ["supplier", "second"]) assert.deepEqual(await shared(site), ["get_quote", "get_delivery_note"].map((name) => ({ name, effect: "read", callerOrigins: [origins.buyer], availability: "bridge" })));
   });
 
   test("the shared check gives the engine's own answer, and refuses what it cannot read", async () => {
@@ -69,18 +70,18 @@ describe("built sites", () => {
     assert.equal(execute({ company: JSON.stringify(company), records: JSON.stringify(Array(501).fill({})), now: startsAt }).ok, false);
   });
 
-  test("the site pays for the AI on both sites, with no key in any published file", async () => {
-    for (const site of ["buyer", "supplier"]) {
+  test("the site pays for the AI on every site, with no key in any published file", async () => {
+    for (const site of ["buyer", "supplier", "second"]) {
       const { llm_router: router } = await json(`${site}/agent-manifest.json`);
       assert.deepEqual(router, { base_url: `${origins.buyer}/api/ai/v1`, publisher_funded: true, mock: false, byok_router: "https://api.otari.ai/api/v1" });
     }
   });
 
-  test("without AI credit, both sites ask for the visitor's own account and never name the site's router", async () => {
+  test("without AI credit, every site asks for the visitor's own account and never names the site's router", async () => {
     const folder = await mkdtemp(path.join(tmpdir(), "business-ops-own-ai-"));
     try {
       await buildSites({ out: folder, funded: false });
-      for (const site of ["buyer", "supplier"]) {
+      for (const site of ["buyer", "supplier", "second"]) {
         const { llm_router: router } = JSON.parse(await readFile(path.join(folder, site, "agent-manifest.json"), "utf8"));
         assert.deepEqual(router, { base_url: "https://api.otari.ai/api/v1", publisher_funded: false, mock: false, byok_router: "https://api.otari.ai/api/v1" });
       }
@@ -95,10 +96,10 @@ describe("built sites", () => {
       floor_lead: ["website_read_floor", "website_show_problem", "investigator", "fixer", "supplier_price"],
       investigator: ["website_read_problem"],
       fixer: ["website_compare_fixes"],
-      supplier_price: ["website_compare_fixes", "website_use_quote", `${origins.supplier}/harbour_wholesale`],
+      supplier_price: ["website_compare_fixes", "website_use_quote", `${origins.supplier}/harbour_wholesale`, `${origins.second}/oakmere_foods`],
     });
     // Nothing private is sent to the supplier beside the text.
-    assert.deepEqual(tools.filter((agent) => agent.allow).map(({ name, allow }) => [name, allow]), [["supplier_price", { from_downstream: { sly_data: ["supplier_quote"] } }]]);
+    assert.deepEqual(tools.filter((agent) => agent.allow).map(({ name, allow }) => [name, allow]), [["supplier_price", { from_downstream: { sly_data: ["supplier_quote", "oakmere_quote"] } }]]);
     const code = await readFile(path.join(ROOT, "sites/buyer/site-actions.js"), "utf8");
     assert.deepEqual([...code.matchAll(/do: "(\w+)"/g)].map(([, step]) => step).sort(), ["investigate", "quote"]);
   });
@@ -123,10 +124,27 @@ describe("built sites", () => {
     assert.ok(Math.abs(PRODUCTS["RICE-001"].deliveries.standard.unitPrice - PRICE_REFERENCE.amount) <= 50);
   });
 
-  test("every company that names a supplier asks for things it sells", () => {
-    for (const { company } of samples) for (const { supplier, orderOptions } of company.items.filter((item) => item.supplier)) {
-      for (const { quantity, delivery } of orderOptions) assert.equal(createQuote({ sku: supplier.sku, quantity, deliveryType: delivery }).ok, true, `${supplier.sku} ${quantity} ${delivery}`);
+  test("every company that names suppliers asks each one for things it sells", async () => {
+    const sites = { harbour_wholesale: "supplier", oakmere_foods: "second" };
+    for (const { company } of samples) for (const { supplier, alsoSoldBy = [], orderOptions } of company.items.filter((item) => item.supplier)) {
+      for (const { id, sku } of [supplier, ...alsoSoldBy]) {
+        const { createQuote: quote } = await load(`${sites[id]}/lib/quote.js`);
+        for (const { quantity, delivery } of orderOptions) assert.equal(quote({ sku, quantity, deliveryType: delivery }).ok, true, `${id} ${sku} ${quantity} ${delivery}`);
+      }
     }
+  });
+
+  test("a supplier answers for its own references only, and its page shows its own terms", async () => {
+    const [first, second] = [await load("supplier/lib/quote.js"), await load("second/lib/quote.js")];
+    const mine = second.referenceFor({ sku: "OAK-25", quantity: 40, deliveryType: "urgent" });
+    assert.match(mine, /^OF-OU40-/);
+    assert.equal(second.createDeliveryNote({ quoteId: mine }).note.quantity, 40);
+    assert.equal(first.createDeliveryNote({ quoteId: mine }).ok, false);
+    assert.equal(second.createDeliveryNote({ quoteId: first.referenceFor({ sku: "RICE-001", quantity: 40, deliveryType: "urgent" }) }).ok, false);
+    const page = await readFile(path.join(out, "second/index.html"), "utf8");
+    for (const { bulk, deliveries } of Object.values(SECOND_PRODUCTS)) for (const amount of [bulk.unitPrice, ...Object.values(deliveries).flatMap(({ unitPrice, deliveryFee }) => [unitPrice, deliveryFee])]) assert.ok(page.includes(`₦${amount.toLocaleString("en-NG")}`), String(amount));
+    assert.match(page, /invented prices/);
+    assert.ok(!/Harbour/.test(page));
   });
 
   test("the page's code names nothing that belongs to one company", async () => {

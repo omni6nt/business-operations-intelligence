@@ -1,9 +1,9 @@
 // Checks the published sites the way a visitor's browser meets them.
 //
-//   node scripts/check-live.mjs <Countersign address> <supplier address>
+//   node scripts/check-live.mjs <Countersign address> <supplier address> <second supplier address>
 import { pathToFileURL } from "node:url";
 
-export async function checkLive({ buyer, supplier }, { fetchImpl = fetch, log = console.log } = {}) {
+export async function checkLive({ buyer, supplier, second }, { fetchImpl = fetch, log = console.log } = {}) {
   let good = true;
   const check = async (what, run, { needed = true } = {}) => {
     let problem;
@@ -12,7 +12,7 @@ export async function checkLive({ buyer, supplier }, { fetchImpl = fetch, log = 
     log(`${problem ? (needed ? "FAILED " : "NOTE   ") : "ok     "} ${what}${problem ? `: ${problem}` : ""}`);
   };
   const get = (url, options = {}) => fetchImpl(url, { redirect: "manual", signal: AbortSignal.timeout(45_000), ...options });
-  for (const [name, origin] of Object.entries({ Countersign: buyer, "Harbour Wholesale": supplier })) {
+  for (const [name, origin] of Object.entries({ Countersign: buyer, "Harbour Wholesale": supplier, "Oakmere Foods": second })) {
     await check(`${name} opens without a sign-in`, async () => { const { status } = await get(`${origin}/`); return status === 200 ? null : `it answered ${status}. On vercel.com, open the project's Settings, then Deployment Protection, and make production public`; });
     await check(`${name} publishes its agents for other sites`, async () => {
       const answer = await get(`${origin}/agent-manifest.json`);
@@ -22,11 +22,13 @@ export async function checkLive({ buyer, supplier }, { fetchImpl = fetch, log = 
       return network.ok && network.headers.get("access-control-allow-origin") === "*" ? null : "its network file cannot be read";
     });
   }
-  await check("The supplier quotes for Countersign", async () => {
-    const answer = await get(`${supplier}/api/quote`, { method: "POST", headers: { origin: buyer, "content-type": "application/json" }, body: JSON.stringify({ sku: "RICE-001", quantity: 40, deliveryType: "urgent" }) });
-    return (await answer.json()).ok && answer.headers.get("access-control-allow-origin") === buyer ? null : `it answered ${answer.status}`;
-  });
-  await check("The supplier refuses other sites", async () => { const { status } = await get(`${supplier}/api/quote`, { method: "POST", headers: { origin: "https://example.com", "content-type": "application/json" }, body: "{}" }); return status === 403 ? null : `it answered ${status}`; });
+  for (const [name, origin, sku] of [["Harbour Wholesale", supplier, "RICE-001"], ["Oakmere Foods", second, "OAK-25"]]) {
+    await check(`${name} quotes for Countersign`, async () => {
+      const answer = await get(`${origin}/api/quote`, { method: "POST", headers: { origin: buyer, "content-type": "application/json" }, body: JSON.stringify({ sku, quantity: 40, deliveryType: "urgent" }) });
+      return (await answer.json()).ok && answer.headers.get("access-control-allow-origin") === buyer ? null : `it answered ${answer.status}`;
+    });
+    await check(`${name} refuses other sites`, async () => { const { status } = await get(`${origin}/api/quote`, { method: "POST", headers: { origin: "https://example.com", "content-type": "application/json" }, body: "{}" }); return status === 403 ? null : `it answered ${status}`; });
+  }
   const { llm_router: router } = await get(`${buyer}/agent-manifest.json`).then((answer) => answer.json()).catch(() => ({}));
   if (router && !router.publisher_funded) log("NOTE    The AI chat asks visitors to connect their own AI account. Everything else works without it.");
   else await check("The AI chat answers with no key", async () => {
@@ -34,11 +36,11 @@ export async function checkLive({ buyer, supplier }, { fetchImpl = fetch, log = 
     const text = await answer.text();
     return answer.ok && /"content"/.test(text) ? null : `${text.slice(0, 200) || answer.status}. Everything else works without it. See "Turning on the AI chat" in docs/deploying.md`;
   }, { needed: false });
-  log(good ? "\nBoth sites are live and working." : "\nSomething above needs fixing.");
+  log(good ? "\nAll three sites are live and working." : "\nSomething above needs fixing.");
   return good;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [buyer, supplier] = process.argv.slice(2).map((address) => new URL(address).origin);
-  process.exitCode = (await checkLive({ buyer, supplier })) ? 0 : 1;
+  const [buyer, supplier, second] = process.argv.slice(2).map((address) => new URL(address).origin);
+  process.exitCode = (await checkLive({ buyer, supplier, second })) ? 0 : 1;
 }

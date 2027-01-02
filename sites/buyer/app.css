@@ -165,6 +165,10 @@ body[data-view="start"] .ask { margin-left: auto; }
 .quoted dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 18px; }
 .quoted dt { color: var(--ink-soft); }
 .quoted dd { font-weight: 650; }
+.offers { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+.offers > div { display: grid; align-content: start; gap: 2px; padding: 14px 16px; background: #fff; border-top: 6px solid #5fbf8a; }
+.offers > [data-works="false"] { border-color: #b0103c; }
+.offers strong { font-size: 26px; } .offers .verdict { margin-top: 4px; } .offers small { color: var(--ink-soft); }
 .sides { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 18px; padding: 18px 22px; border-left: 6px solid #5fbf8a; background: #dff5e7; }
 .sides[data-agree="false"] { border-color: #b0103c; background: var(--pink, #ffd0da); }
 .sides div { display: grid; gap: 2px; } .sides strong { font-size: 26px; } .sides b { font-size: 34px; } .sides small { color: var(--ink-soft); }

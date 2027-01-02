@@ -85,6 +85,12 @@ function stockProblems(item, where, add) {
     add(`${where}: supplier`, /^[a-z][a-z0-9_]{0,39}$/.test(item.supplier?.id ?? "") ? null : "needs an id");
     add(`${where}: supplier's product code`, /^[A-Z0-9-]{1,40}$/.test(item.supplier?.sku ?? "") ? null : "must be capital letters, digits and hyphens");
   }
+  // Others that sell the same thing, under their own codes.
+  if (item.alsoSoldBy !== undefined) {
+    const others = Array.isArray(item.alsoSoldBy) ? item.alsoSoldBy : [null];
+    const ids = [item.supplier?.id, ...others.map((other) => other?.id)];
+    add(`${where}: other suppliers`, item.supplier && others.length <= 5 && others.every((other) => /^[a-z][a-z0-9_]{0,39}$/.test(other?.id ?? "") && /^[A-Z0-9-]{1,40}$/.test(other?.sku ?? "")) && new Set(ids).size === ids.length ? null : "need a first supplier, and each one its own id and product code");
+  }
   const deliveries = Array.isArray(item.deliveries) ? item.deliveries : [];
   if (deliveries.length === 0) add(`${where}: deliveries`, "must list at least one");
   for (const delivery of deliveries) {

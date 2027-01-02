@@ -15,6 +15,9 @@ export const PRICE_REFERENCE = Object.freeze({
 /** The reference, rounded to the nearest ₦100. */
 const RICE = Math.round(PRICE_REFERENCE.amount / 100) * 100;
 
+/** Who quotes. `reference`: the two letters its references start with. `quoteField`: the private field its agent answers in. */
+export const SUPPLIER = Object.freeze({ name: "Harbour Wholesale (fictional)", currency: "NGN", reference: "HW", quoteField: "supplier_quote" });
+
 const freeze = (value) => { for (const part of Object.values(value)) if (part && typeof part === "object") freeze(part); return Object.freeze(value); };
 
 /** `bulk`: a lower unit price from this quantity. */

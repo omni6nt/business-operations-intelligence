@@ -3,12 +3,13 @@
 {
     "metadata": {
         "description": "Ask what is going wrong in the company on screen, why, and which fixes a person could approve.",
-        "sample_queries": ["What needs my attention first?", "Why is stock running out, and what can we do?", "Get the supplier's price for the best fix", "Approve it for me"]
+        "sample_queries": ["What needs my attention first?", "Why is stock running out, and what can we do?", "Get both suppliers' prices for the best fix", "Approve it for me"]
     },
     "llm_config": { "model_name": "alibaba/qwen3.8-flash" },
     "max_steps": 8,
     "link_labels": {
-        "{{origin_supplier}}/harbour_wholesale": "Harbour Wholesale (demo supplier)"
+        "{{origin_supplier}}/harbour_wholesale": "Harbour Wholesale (demo supplier)",
+        "{{origin_second}}/oakmere_foods": "Oakmere Foods (demo supplier)"
     },
     "commondefs": {
         "replacement_strings": {
@@ -50,7 +51,7 @@ Call website_read_floor. Always do this first. It lists the problems and their i
 - When the question is about one problem, also call website_show_problem with its id.
 Ask each agent at most once. Every agent takes one field, named request.
 
-Answer in at most five short sentences, in plain words without ids: what is wrong, how sure it is, the suggested fix with its cost and effect, and what the owner must decide. Name other fixes only when asked. When a supplier's price arrived, give it first.
+Answer in at most five short sentences, in plain words without ids: what is wrong, how sure it is, the suggested fix with its cost and effect, and what the owner must decide. Name other fixes only when asked. When prices arrived from suppliers, give each one first, with its total and delivery time. Then say which the rules suggest and why, from its effect. The cheapest is not the best when it arrives after stock runs out.
 If asked to approve, order, assign or close, say that only a person can, and where: the Countersign step of that problem.
 
 {grounding_rules}
@@ -100,7 +101,7 @@ Step 2: report the fix named in suggestedFix first, with its label, cost, time, 
         {
             "name": "supplier_price",
             "function": {
-                "description": "Gets the supplier's real price for a fix. The only way to get a price or a quote.",
+                "description": "Gets real prices for a fix from every supplier that sells it. The only way to get a price or a quote.",
                 "parameters": {
                     "type": "object",
                     "properties": { "request": { "type": "string", "description": "Which problem, such as rice-cover." } },
@@ -108,19 +109,19 @@ Step 2: report the fix named in suggestedFix first, with its label, cost, time, 
                 }
             },
             "instructions": """
-You get a supplier's price for one fix. Your answer goes to the lead, not to the owner.
+You get suppliers' prices for one fix. Your answer goes to the lead, not to the owner.
 
 Step 1: call website_compare_fixes with the problem's id. Always do this first. Never answer before its result.
-Step 2: take the fix named in suggestedFix, unless told another. Call harbour_wholesale once with exactly that fix's requestForSupplier, such as "Quote for RICE-001, 40 bags, urgent delivery." Send nothing else. Never mention cash, budget, limits, stock or use.
-Step 3: when the supplier answers, call website_use_quote with the problem's id and that fix's id.
-Step 4: report the supplier's total, delivery time and expiry, and whether it still fits. If a fix has no requestForSupplier, say that its supplier has no agent to ask, and that the owner can ask on WhatsApp from the Choose step of that problem.
+Step 2: take the fix named in suggestedFix, unless told another. Its requestsForSuppliers names each supplier to call, harbour_wholesale or oakmere_foods, with the exact request to send it, such as "Quote for RICE-001, 40 bags, urgent delivery." Call every supplier that it names, once each, all in the same step. Send nothing else. The codes differ, so never send one supplier the other's request. Never mention cash, budget, limits, stock or use.
+Step 3: when they have answered, call website_use_quote once, with the problem's id and that fix's id. It takes in every quote that arrived.
+Step 4: report each supplier's total, delivery time and effect, and which one the rules suggest. If a supplier did not answer, say so. If a fix has no requestsForSuppliers, say that its supplier has no agent to ask, and that the owner can ask on WhatsApp from the Choose step of that problem.
 
 {grounding_rules}
 {partner_rules}
 """,
-            # Private field. Accepts the supplier's exact quote, for our own code to check.
-            "allow": { "from_downstream": { "sly_data": ["supplier_quote"] } },
-            "tools": ["website_compare_fixes", "website_use_quote", "{{origin_supplier}}/harbour_wholesale"]
+            # Private fields. Accept each supplier's exact quote, for our own code to check.
+            "allow": { "from_downstream": { "sly_data": ["supplier_quote", "oakmere_quote"] } },
+            "tools": ["website_compare_fixes", "website_use_quote", "{{origin_supplier}}/harbour_wholesale", "{{origin_second}}/oakmere_foods"]
         }
     ]
 }

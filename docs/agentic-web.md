@@ -1,14 +1,14 @@
-# The two agentic websites
+# The three agentic websites
 
-Both sites pass the official Stage 1 checks on local copies. Run them on the live addresses after publishing.
+All three sites pass the official Stage 1 checks on local copies. Run them on the live addresses after publishing.
 
-| | Countersign | Harbour Wholesale (fictional supplier) |
-|---|---|---|
-| Network | `countersign` | `harbour_wholesale` |
-| Agents | `floor_lead`, `investigator`, `fixer`, `supplier_price` | `quotation_agent` |
-| Calls | Harbour Wholesale, after the visitor agrees each time | Its agents call nobody. Its page calls `check_operations` when a visitor presses the button |
-| Shares | `check_operations`, with every site | `get_quote` and `get_delivery_note`, with Countersign only |
-| Pays for AI | Itself when it has a key, otherwise the visitor connects their own account | The same |
+| | Countersign | Harbour Wholesale (fictional) | Oakmere Foods (fictional) |
+|---|---|---|---|
+| Network | `countersign` | `harbour_wholesale` | `oakmere_foods` |
+| Agents | `floor_lead`, `investigator`, `fixer`, `supplier_price` | `quotation_agent` | `sales_desk` |
+| Calls | Both suppliers, after the visitor agrees to each request | Its agents call nobody. Its page calls `check_operations` when a visitor presses the button | Nobody |
+| Shares | `check_operations`, with every site | `get_quote` and `get_delivery_note`, with Countersign only | The same two |
+| Pays for AI | Itself when it has a key, otherwise the visitor connects their own account | The same | The same |
 
 ## What the agents can do
 
@@ -16,7 +16,7 @@ Both sites pass the official Stage 1 checks on local copies. Run them on the liv
 |---|---|
 | `read_floor`, `read_problem`, `compare_fixes` | Read the session that the page shows |
 | `show_problem` | Opens a problem on the reader's screen |
-| `use_quote` | Puts a supplier's checked quote beside the fix it prices |
+| `use_quote` | Puts each supplier's checked quote beside the fix it prices |
 
 There is no action for choosing, approving, assigning, recording or closing. An agent that wants to has nothing to call.
 
@@ -26,8 +26,8 @@ There is no action for choosing, approving, assigning, recording or closing. An 
 2. **Agents never get private amounts.** They learn whether a fix fits the company's limits, not what the limits, cash or budget spending are. An agent cannot leak a figure it was never given.
 3. **A request is checked before the person sees it.** `consent.js` blocks a request that mentions private matters or is too long to show in full. It is a word list, so it is a second barrier, not a guarantee.
 4. **Every request to another site needs its own yes.** The runtime's "Always allow" counts as "allow once".
-5. **Code judges a quote, not a model.** The exact quote travels as a private field beside the agent's words. `src/core/quote.js` checks it.
-6. **The supplier works without AI.** The Ask for its price button finds the supplier through its `agent-manifest.json` and calls the same shared action, with one approval for three fields. The delivery note works the same way, with one field. Agents do not get that one: a delivery is checked against a count, not in a chat.
+5. **Code judges a quote, not a model.** Each supplier's exact quote travels in its own private field beside the agent's words. `src/core/quote.js` checks it, and the rules then compare the offers. The cheapest one is not suggested when it would arrive too late.
+6. **The suppliers work without AI.** The button that asks for prices finds each supplier through its `agent-manifest.json` and calls its shared action. One card shows every exact request and where it goes, and each request then has its own approval, for three fields. If one supplier does not answer, the other one's price still counts. The delivery note works the same way, with one field. Agents do not get that one: a delivery is checked against a count, not in a chat.
 7. **Code reads every AI answer before the owner does.** `src/core/check-answer.js` compares each sentence with the records. One with a figure, date or code that they do not hold is left out, and so is one that says something was approved, ordered, delivered or solved when the session holds no such step. The answer says how many were left out. It checks figures and claims of action, not wording. It is a list of patterns, so a new wording can still get through: nothing is ever approved by the words of a model, because no action exists for it. It was added after a real model turned "lasts 3.5 days" into "about a month".
 
 ## Official files
@@ -38,7 +38,7 @@ There is no action for choosing, approving, assigning, recording or closing. An 
 
 ```bash
 npm test                 # browser tests need Node 22 and Chrome, and are skipped without them
-npm run dev              # both sites on this computer
+npm run dev              # all three sites on this computer
 npm run check:official -- <folder of a cognizant-ai-labs/agentic-web clone>
 npm run check:official -- <the same folder> --own-key   # as published without AI credit
 ```

@@ -24,7 +24,7 @@ Ids are short lower-case words, such as `cold-room`.
 
 | `kind` | Also needs |
 |---|---|
-| `stock` | `deliveries` (`id`, `name`, `days`, `fee`, `unitCost`) and `orderOptions` (`quantity`, `delivery`). Optional `supplier` (`id`, `sku`) |
+| `stock` | `deliveries` (`id`, `name`, `days`, `fee`, `unitCost`) and `orderOptions` (`quantity`, `delivery`). Optional `supplier` (`id`, `sku`), and `alsoSoldBy`, a list of others in the same form |
 | `budget` | `approvedLimit` and `period` (`from`, `to`) |
 | `equipment` | `checks` (`id`, `label`, `cost`, `hours`, and `inspects`: can it find the cause?) |
 
