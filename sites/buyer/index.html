@@ -9,6 +9,9 @@
     <meta property="og:description" content="Agents find the problem. You countersign the fix. New evidence proves it.">
     <title>Countersign</title>
     <link rel="icon" href="./icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="./icon-192.png">
+    <link rel="manifest" href="./app.webmanifest">
+    <meta name="theme-color" content="#1c2a78">
     <link rel="preload" href="./fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="./app.css">
     <link rel="agent-manifest" href="./agent-manifest.json">
@@ -16,7 +19,7 @@
   </head>
   <body data-view="start">
     <header class="bar">
-      <a class="brand" href="#start" aria-label="Countersign, start"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v12l-4 4H3z"/><path d="m7.5 12 3 3 6-7"/></svg>Countersign</a>
+      <a class="brand" href="#start" aria-label="Countersign, start"><svg viewBox="4 5 59 55" aria-hidden="true"><path class="said" d="M5 20h25"/><path d="M5 39h15l10.5 11L57 12"/></svg>Countersign</a>
       <label class="company"><span class="visually-hidden">Company</span><select id="company"></select></label>
       <nav aria-label="Views"><a href="#floor">Floor</a><a href="#records">Records</a><a href="#history">History</a><a href="#rules">Rules</a></nav>
       <p class="clock" id="clock"></p>
@@ -29,7 +32,7 @@
         <h1 id="start-title">Walk the floor before you open.</h1>
         <p>Countersign reads a business’s records, finds what is going wrong and compares the fixes. You approve one exact fix. It stays open until new records prove that it worked.</p>
         <div id="choices" role="group" aria-label="Choose a company"></div>
-        <p class="aside">Pick a made-up company to try it, or <button type="button" id="own-open" class="link">check your own stock list</button>. No account and no AI key needed.</p>
+        <div class="aside"><button type="button" id="own-open">Use your own shop</button><p>The three above are made up. No account and no AI key needed.</p></div>
       </section>
       <aside id="dockets" aria-label="What the agents found"></aside>
       <section id="problem" aria-label="Problem"></section>

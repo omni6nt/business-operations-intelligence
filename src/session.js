@@ -54,6 +54,8 @@ export class Session {
   get zone() { return /(Z|[+-]\d\d:\d\d)$/.exec(this.#sample.startsAt)[1]; }
   /** The sample's own moment, moved forward by any later record or action. */
   get now() { return this.#clock; }
+  /** A real business, not a sample. Its clock is the real one: each step moves it to the time on the device. */
+  get live() { return this.#sample.live === true; }
 
   detect() {
     return detect({ company: this.#company, entries: this.#entries, now: this.now });
@@ -94,8 +96,12 @@ export class Session {
 
   #apply(step) {
     if (parseTime(step.device) === null) return refuse("The step has no time.");
+    const before = this.#clock;
+    if (this.live) this.#clock = Math.max(before, Date.parse(step.device));
     const answer = Object.hasOwn(this.#own, step.do) ? this.#own[step.do](step) : this.#work(step);
-    if (!answer.ok) return answer;
+    if (!answer.ok) { this.#clock = before; return answer; }
+    // Looking again leaves one mark, however often it happens.
+    if (step.do === "look" && this.#steps.at(-1)?.do === "look") this.#steps.pop();
     this.#steps.push(step);
     // A record or a later moment can make a rule pass again.
     this.#problems = this.#problems.map((problem) => settle(problem, this.#view(problem.rule, step.device)));
@@ -105,6 +111,8 @@ export class Session {
   /** Steps about the company as a whole. Every other step is about one problem. */
   #own = {
     record: (step) => this.#record(step),
+    /** Check again at the real time, so that old records count as old. */
+    look: () => (this.live ? { ok: true } : refuse("A sample keeps its own day.")),
     simulate: (step) => this.#simulate(step),
     setting: ({ rule, setting, value }) => this.#change(rule, (next) => {
       const found = next.rules.find(({ id }) => id === rule);

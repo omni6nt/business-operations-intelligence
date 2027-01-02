@@ -3,6 +3,7 @@
 import { act, app, go, itemOf, problemOf, refresh, toast, ui } from "./app.js";
 import { chart } from "./charts.js";
 import { explain, quoteRequest, waysFor } from "./lib/core/respond.js";
+import { askPrice, sendOrder, whatsApp } from "./messages.js";
 import { askForNote, askForQuote, supplierOf } from "./supplier.js";
 import { button, duration, field, h, inUnit, money, realTime, recordsTable, toneOf, TONES, valuesOf, when } from "./parts.js";
 import { recordForm } from "./views.js";
@@ -61,11 +62,14 @@ function choose({ session, company, rule, result, item, problem }) {
   const failed = problem.status === "reopened" && problem.history.at(-1);
   const picked = responses.find(({ id }) => id === ui.picked) ?? responses.find(({ id }) => id === problem.proposed?.id) ?? responses.find(({ suggested }) => suggested) ?? responses.find(fitsLimits) ?? responses[0];
   const supplier = supplierOf(item);
+  // A supplier with no website of this kind is asked by a person, and the answer is written down.
+  const byHand = !supplier && picked.kind === "order";
   const request = supplier && quoteRequest(company, rule, picked);
   const quote = picked.quoteId && problem.quotes[picked.id];
   return [
     failed && h("p", { class: "warning" }, `${failed.what}. ${failed.text}`),
-    quote && exchange({ company, item, supplier, quote, by: problem.history.findLast(({ what }) => what === "Supplier quoted").by }),
+    quote?.told && h("div", { class: "quoted" }, h("h3", {}, `What ${quote.supplier} told you`), h("p", {}, `${money(company, quote.total)} for ${quote.quantity} ${item.unit}, in ${duration(quote.leadTimeDays)}. Good until ${realTime(quote.validUntil)}.`), h("p", { class: "small" }, "Somebody typed this in, and nothing was ordered.")),
+    quote && !quote.told && exchange({ company, item, supplier, quote, by: problem.history.findLast(({ what }) => what === "Supplier quoted").by }),
     chart({ company, item, result, response: picked }),
     h("div", { class: "options", role: "radiogroup", "aria-label": "Fixes" }, responses.map((response) => h("label", { class: "option", "data-response": response.id, "data-risk": response.risk[0], "data-fits": fitsLimits(response) },
       h("input", { type: "radio", name: "response", value: response.id, checked: response === picked, onchange: () => { ui.picked = response.id; refresh(); document.querySelector(`[data-response="${response.id}"] input`)?.focus(); } }),
@@ -76,9 +80,20 @@ function choose({ session, company, rule, result, item, problem }) {
       !fitsLimits(response) && h("span", { class: "over" }, limitText(response))))),
     h("div", { class: "actions" },
       button("Take this to countersign", () => { ui.picked = null; act({ do: "propose", rule, response: picked.id }); }, { class: "primary", disabled: !fitsLimits(picked) }),
-      request && button(quote ? "Ask for a new price" : `Ask ${supplier.name} for its price`, (event) => getQuote({ item, request, rule, response: picked, trigger: event.currentTarget }), { id: "get-quote" })),
+      request && button(quote ? "Ask for a new price" : `Ask ${supplier.name} for its price`, (event) => getQuote({ item, request, rule, response: picked, trigger: event.currentTarget }), { id: "get-quote" }),
+      byHand && whatsApp("Ask your supplier on WhatsApp", askPrice(item, picked), { phone: item.phone })),
+    byHand && priceForm({ rule, item, response: picked, quote, company }),
   ];
 }
+
+let told = "";
+const priceForm = ({ rule, item, response, quote, company }) => h("details", { class: "told" }, h("summary", {}, quote ? "They changed the price" : "They answered? Write down their price"), h("form", { "data-step": "price", onsubmit: (event) => {
+  event.preventDefault();
+  const { supplier, total, days } = valuesOf(event.target);
+  told = supplier;
+  ui.picked = response.id;
+  if (act({ do: "price", rule, response: response.id, supplier, total: Number(total), days: Number(days) }).ok) toast("Written down. The fixes now use this price.");
+} }, h("div", { class: "pair" }, field("Supplier", "supplier", { value: told }), field(`Price for all ${response.quantity} ${item.unit} (${company.currency})`, "total", { type: "number", min: "0.01", step: "any" }), field("Days until it arrives", "days", { type: "number", min: "0.1", max: "365", step: "any" })), h("button", { type: "submit" }, "Use this price")));
 
 /** What the two websites said to each other. */
 const exchange = ({ company, item, supplier, quote, by }) => h("div", { class: "quoted" }, h("h3", {}, "Two websites just talked"),
@@ -128,18 +143,21 @@ function countersign({ company, rule, problem }) {
 }
 const stamp = (words, by) => h("p", { class: "stamp", role: "status" }, h("strong", {}, words), h("span", {}, by));
 
-function doIt({ session, company, rule, result, problem }) {
+function doIt({ session, company, rule, item, result, problem }) {
   const { approval, assigned } = problem;
-  const signed = h("div", { class: "slip signed" }, h("p", { class: "small" }, `Approval ${approval.number}`), h("h2", {}, approval.response.label), h("p", {}, `${costText(company, approval.response)}. Countersigned by ${approval.name}, ${approval.role}, on ${when(session.stamp(approval.at))}, by the sample's clock.`), stamp("Countersigned", `${approval.name}, ${approval.role}`));
+  const order = approval.response.kind === "order" && !supplierOf(item) && h("div", { class: "send" }, whatsApp("Send this order on WhatsApp", sendOrder({ company, item, approval, quote: problem.quotes[approval.response.id] }), { phone: item.phone }), h("p", { class: "small" }, "WhatsApp opens with the order written out. Nothing goes until you press send there."));
+  // A real business writes things down as they happen. A sample has its own day.
+  const done = session.live ? Math.max(Date.now(), approval.at + 60_000) : session.now + 15 * 60_000;
+  const signed = h("div", { class: "slip signed" }, h("p", { class: "small" }, `Approval ${approval.number}`), h("h2", {}, approval.response.label), h("p", {}, `${costText(company, approval.response)}. Countersigned by ${approval.name}, ${approval.role}, on ${when(session.stamp(approval.at))}, ${session.live ? "by this device's clock" : "by the sample's clock"}.`), stamp("Countersigned", `${approval.name}, ${approval.role}`));
   if (!assigned) {
-    return [signed, h("form", { "data-step": "assign", onsubmit: (event) => { event.preventDefault(); act({ do: "assign", rule, department: valuesOf(event.target).department }); } },
+    return [signed, order, h("form", { "data-step": "assign", onsubmit: (event) => { event.preventDefault(); act({ do: "assign", rule, department: valuesOf(event.target).department }); } },
       h("h2", {}, "Who will do it?"),
       h("div", { class: "people" }, company.departments.map(({ id, name, contact }) => h("label", {}, h("input", { type: "radio", name: "department", value: id, checked: id === result.department }), h("strong", {}, contact), h("span", {}, name)))),
       h("button", { type: "submit", class: "primary" }, "Give it to them"), h("p", { class: "small" }, "This page does not send a message. Tell them yourself.")), stop({ rule })];
   }
-  return [signed, h("form", { "data-step": "action", onsubmit: (event) => { event.preventDefault(); const { name, note, at } = valuesOf(event.target); act({ do: "action", rule, name, note, at: `${at}:00${session.zone}` }); } },
+  return [signed, order, h("form", { "data-step": "action", onsubmit: (event) => { event.preventDefault(); const { name, note, at } = valuesOf(event.target); act({ do: "action", rule, name, note, at: `${at}:00${session.zone}` }); } },
     h("h2", {}, "What was done?"), h("p", {}, "Countersign does not carry anything out. A person does it, and it is written down here."),
-    h("div", { class: "pair" }, field("Done by", "name", { value: assigned.contact }), field("When", "at", { type: "datetime-local", value: session.stamp(session.now + 15 * 60_000).slice(0, 16) })),
+    h("div", { class: "pair" }, field("Done by", "name", { value: assigned.contact }), field("When", "at", { type: "datetime-local", value: session.stamp(done).slice(0, 16) })),
     field("What they did", "note", { maxlength: "200", value: `${approval.response.label}, as approved` }),
     h("button", { type: "submit", class: "primary" }, "Write it down")), stop({ rule })];
 }
@@ -158,24 +176,48 @@ function prove({ session, company, rule, item, problem, result }) {
   const { response } = problem.approval;
   const { claim } = problem;
   const supplier = response.quoteId ? supplierOf(item) : null;
+  const byHand = problem.quotes[response.id]?.told ? problem.quotes[response.id] : null;
+  const real = session.live && response.kind === "order";
   const ways = waysFor(company, rule, response);
   // Once the delivery and the count are in, only the two sides are left to compare.
   const recorded = required[0].met && required[1]?.met;
   const ready = outcome !== "waiting";
   const next = (works) => { const made = act({ do: "simulate", rule, works }, { quiet: true }); if (made.ok) { refresh(); toast(`${made.count} simulated records were added.`); } };
   return [
-    h("p", { class: "lead" }, ready ? "The new records are in. The rule decides, not a person and not an AI." : missing ? "The two sides do not agree, so this stays open." : recorded && supplier && !claim ? "Your side is recorded. What does the supplier say?" : "Someone says it is done. That is not proof yet."),
+    h("p", { class: "lead" }, ready ? "The new records are in. The rule decides, not a person and not an AI." : missing ? "The two sides do not agree, so this stays open." : recorded && (supplier || byHand) && !claim ? "Your side is recorded. What does the supplier say?" : "Someone says it is done. That is not proof yet."),
     claim && recorded && sides({ item, claim, missing }),
     !(claim && recorded) && h("ul", { class: "needed" }, required.map(({ text, met }) => h("li", { "data-met": met }, text))),
     !ready && !missing && h("p", {}, reason),
     ready ? h("div", { class: "actions" }, button("Check the result", () => check(rule), { class: "primary" }))
       : recorded && supplier && !claim ? h("div", { class: "actions" }, button(`Ask ${supplier.name} what it delivered`, (event) => getNote({ item, response, rule, trigger: event.currentTarget }), { class: "primary", id: "get-note" }))
+      : recorded && byHand && !claim ? paperForm({ rule, item, response, supplier: byHand.supplier })
+      : real ? [arrival({ session, rule, item, problem, missing }), h("details", {}, h("summary", {}, "Try it with made-up records instead"), h("p", { class: "small" }, "They are marked as a simulation, and they stay in this shop's records."), h("div", { class: "actions" }, missing ? button("The missing ones arrive", () => next("rest")) : [button("It goes to plan", () => next(true)), button("Something goes wrong", () => next(false))]))]
       : missing ? [h("div", { class: "simulate" }, h("h2", {}, "See what happens next"), h("p", {}, "Call the supplier. In this demonstration, you can let the missing ones arrive."), h("div", { class: "actions" }, button("The missing ones arrive", () => next("rest"), { class: "primary" }))), h("details", {}, h("summary", {}, "Or add the records yourself"), recordForm({ only: item.id, done: refresh }))]
       : [h("div", { class: "simulate" }, h("h2", {}, "See what happens next"), h("p", {}, "Move the clock forward with made-up records. They are marked as a simulation, and the rule treats them like any others."), h("div", { class: "actions" }, button("It goes to plan", () => next(true), { class: "primary" }), ways.includes("short") && button("A few are missing", () => next("short")), button("Something goes wrong", () => next(false)))),
         h("details", {}, h("summary", {}, "Or add the records yourself"), recordForm({ only: item.id, done: refresh }))],
     stop({ rule }),
   ];
 }
+/** For a real shop: what came in, and what is there now. Three numbers make the records that the proof needs. */
+function arrival({ session, rule, item, problem, missing }) {
+  const last = session.records(null).filter((entry) => entry.item === item.id && entry.type === "count").at(-1);
+  const most = missing || problem.approval.response.quantity;
+  const number = (label, name, more = {}) => field(label, name, { type: "number", min: "0", step: "any", ...more });
+  return h("form", { "data-step": "arrival", onsubmit: (event) => {
+    event.preventDefault();
+    const { came, sold, counted } = valuesOf(event.target);
+    const from = Math.max(Date.now(), session.now, problem.action.at) + 1000;
+    const records = [["use", sold], ["delivery", came], ["count", counted]].filter(([type, value]) => type !== "use" || Number(value) > 0);
+    for (const [index, [type, value]] of records.entries()) if (!act({ do: "record", item: item.id, type, at: session.stamp(from + index * 1000), value: Number(value) }, { quiet: true }).ok) return;
+    refresh();
+  } }, h("h2", {}, missing ? "Did the missing ones come?" : "Has it arrived? Count it."),
+  h("div", { class: "pair" }, number(`How many ${item.unit} came`, "came", { min: "1", max: String(most) }), number(`Sold since the count of ${last.value} on ${when(last.at)}`, "sold", { value: "0" }), number("How many are there now", "counted")),
+  h("button", { type: "submit", class: "primary" }, "Record it"));
+}
+const paperForm = ({ rule, item, response, supplier }) => h("form", { "data-step": "paper", onsubmit: (event) => { event.preventDefault(); act({ do: "paper", rule, quantity: Number(valuesOf(event.target).quantity) }); } },
+  h("h2", {}, `What does ${supplier}'s delivery note say?`), h("p", {}, "It is compared with your own count. Neither one is enough alone."),
+  h("div", { class: "pair" }, field(`${item.unit[0].toUpperCase()}${item.unit.slice(1)} on the note`, "quantity", { type: "number", min: "1", max: String(response.quantity) })), h("button", { type: "submit", class: "primary" }, "Compare them"));
+
 /** The supplier's word beside the company's own count. */
 const sides = ({ item, claim, missing }) => h("div", { class: "sides", "data-agree": missing === 0 },
   h("div", {}, h("span", {}, `${claim.supplier} says`), h("strong", {}, `${claim.quantity} ${item.unit}`), h("small", {}, `Delivery note ${claim.noteId}`)),

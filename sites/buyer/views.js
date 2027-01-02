@@ -19,7 +19,7 @@ export function drawRecords(place) {
   const filter = h("select", { "aria-label": "Show records about", onchange: (event) => { shown = event.target.value; drawRecords(place); } }, h("option", { value: "" }, "Everything"), company.items.map(({ id, name }) => h("option", { value: id, selected: id === shown }, name)));
   place.replaceChildren(heading("Records", filter), h("div", { class: "columns" },
     h("div", { class: "book", tabindex: "0", role: "region", "aria-label": "Record book" }, recordsTable(company, all.filter(({ item }) => !shown || item === shown), { item: true })),
-    h("aside", {}, h("h2", {}, "Add a record"), h("p", {}, "Every rule is checked again the moment you add one."), recordForm({ only: null, done: () => drawRecords(place) }), h("p", { class: "small", id: "storage-notice" }, "Kept in this browser only. Not shared, not checked against who you are, and anyone using this browser can change it. Do not enter real company data."))));
+    h("aside", {}, h("h2", {}, "Add a record"), h("p", {}, "Every rule is checked again the moment you add one."), recordForm({ only: null, done: () => drawRecords(place) }), h("p", { class: "small", id: "storage-notice" }, session.live ? "Kept in this browser only. Anyone using this browser can see it and change it." : "Kept in this browser only. Not shared, not checked against who you are, and anyone using this browser can change it. This is a sample, so do not enter real company data here."))));
 }
 
 /** The form for one dated record. It offers only what each item can have. */
@@ -60,7 +60,7 @@ export function drawHistory(place) {
   const { session } = app;
   const { company, problems } = session;
   const nameOf = (rule) => company.items.find(({ id }) => id === company.rules.find((entry) => entry.id === rule).item).name;
-  place.replaceChildren(heading("History", problems.length ? button("Download the record", () => download(`countersign-${app.id}-history.json`, { company: company.name, demonstration: true, exportedAt: new Date().toISOString(), problems, records: session.typed })) : null),
+  place.replaceChildren(heading("History", problems.length ? button("Download the record", () => download(`countersign-${app.id}-history.json`, { company: company.name, demonstration: !session.live, exportedAt: new Date().toISOString(), problems, records: session.typed })) : null),
     problems.length === 0 ? h("div", { class: "empty" }, h("p", { class: "lead" }, "Nothing has happened yet."), h("p", {}, "Every look, choice, countersignature, action and check is written down here, including the fixes that did not work."), h("a", { class: "button primary", href: "#floor" }, "Go to the floor"))
       : h("div", { class: "timeline" }, [...problems].reverse().map((problem) => h("article", { "data-status": problem.status, "data-closed": isOpen(problem) ? null : problem.rule },
         h("h2", {}, h("a", { href: `#problem/${problem.rule}` }, nameOf(problem.rule)), h("span", { class: "tone" }, STATUS[problem.status])),
@@ -91,7 +91,7 @@ export function drawRules(place) {
     })),
     h("aside", {}, h("h2", {}, "Spending limits"), number({ label: "Cash you can use", unit: company.currency, value: company.limits.cash, step: { do: "limit", limit: "cash" } }), number({ label: "Most for one order", unit: company.currency, value: company.limits.singleOrder, step: { do: "limit", limit: "singleOrder" } }),
       session.committed > 0 && h("p", { class: "small" }, `${money(company, session.committed)} is already spent on, or promised to, approved fixes.`),
-      h("h2", {}, "Use it for your own shop"), h("p", {}, "Paste your stock list from a spreadsheet. It stays in this browser."), h("div", { class: "actions" }, button("Check my own stock", openOwnShop)),
+      h("h2", {}, "Use it for your own shop"), h("p", {}, "Paste your stock list from a spreadsheet, or connect a Google Sheet to follow."), h("div", { class: "actions" }, button("Check my own stock", openOwnShop)),
       h("h2", {}, "Or set up everything"), h("p", {}, "A company is one file: departments, things to watch, rules, records and a floor plan. Download this one, edit it, and load it back. It stays in this browser."),
       h("div", { class: "actions" }, button("Download this company", () => download(`${app.id}.json`, currentSample())),
         h("label", { class: "button" }, "Load a company file", h("input", { type: "file", id: "own-file", accept: ".json,application/json", class: "visually-hidden", onchange: async (event) => {

@@ -525,6 +525,97 @@ describe("the sites in Chrome", { skip }, () => {
     assert.equal(await quick(), true);
     assert.equal(await page.run(() => document.querySelector("#samples").hidden), false);
   });
+  /** A shop's own floor, from the pasted example or from a sheet. */
+  const ownShop = async (page, sheet = null) => {
+    await page.run(() => document.querySelector("#own-open").click());
+    await page.until(() => document.querySelector("#own-shop form"), "the form");
+    await page.run((link) => { const form = document.querySelector("#own-shop form"); if (link) { form.querySelector("[value=sheet]").click(); form.elements.namedItem("link").value = link; } form.requestSubmit(); }, sheet);
+  };
+  const onFloor = (page) => page.until(() => document.body.dataset.view === "floor" && document.querySelector(".tools") && !document.querySelector("#own-shop"), "the shop's floor");
+  const messageIn = (page, label) => page.until((words) => { const link = [...document.querySelectorAll("a.whatsapp")].find((node) => node.textContent === words); return link ? link.href : null; }, label, label).then((href) => { const url = new URL(href); assert.equal(url.host, "wa.me"); return { to: url.pathname.slice(1), text: url.searchParams.get("text") }; });
+  const fillIn = (page, step, values) => page.run(([name, given]) => { const form = document.querySelector(`form[data-step=${name}]`); for (const [key, value] of Object.entries(given)) form.elements.namedItem(key).value = value; form.requestSubmit(); }, [step, values]);
+
+  test("a real shop: asks its supplier on WhatsApp, writes the price down, and proves the delivery by counting", async () => {
+    const page = await chrome.open(`${origins.buyer}/`);
+    await page.until(() => document.body.dataset.ready === "", "the page");
+    await ownShop(page);
+    await onFloor(page);
+    assert.match((await messageIn(page, "Send this list on WhatsApp")).text, /^\*My shop\*[\s\S]*1\. Rice 5kg: Lasts 2\.4 days/);
+    await page.run(() => { location.hash = "problem/product-1-cover"; });
+    await page.until(() => [...document.querySelectorAll("#problem button")].find((node) => node.textContent === "See the fixes")?.click() ?? document.querySelector("[data-step=price]"), "the fixes");
+    const asked = await messageIn(page, "Ask your supplier on WhatsApp");
+    assert.match(asked.text, /your price for \d+ units of Rice 5kg, delivered\?[\s\S]*not an order/);
+    const quantity = Number(/for (\d+) units/.exec(asked.text)[1]);
+    await fillIn(page, "price", { supplier: "Mama Tolu", total: "400000", days: "1" });
+    await page.until(() => /What Mama Tolu told you/.test(document.querySelector("#problem").innerText), "the price");
+    await page.run(() => [...document.querySelectorAll("#problem button")].find((node) => node.textContent === "Take this to countersign").click());
+    await fillIn(page, "approve", { name: "Ada Obi", role: "Owner" });
+    await page.until(() => document.querySelector("form[data-step=assign]"), "the signature");
+    assert.match((await messageIn(page, "Send this order on WhatsApp")).text, /Please supply \d+ units of Rice 5kg to My shop\.\nAgreed price: ₦400,000 in total, delivered in 1 day\.\nApproved by Ada Obi, Owner/);
+    await fillIn(page, "assign", {});
+    await fillIn(page, "action", {});
+    await page.until(() => document.querySelector("form[data-step=arrival]"), "the count");
+    await fillIn(page, "arrival", { came: String(quantity - 2), sold: "3", counted: String(18 - 3 + quantity - 2) });
+    await page.until(() => document.querySelector("form[data-step=paper]"), "the delivery note");
+    await fillIn(page, "paper", { quantity: String(quantity) });
+    assert.match(await page.until(() => document.querySelector(".sides")?.innerText, "both sides"), /Mama Tolu says[\s\S]*2 missing/);
+    await fillIn(page, "arrival", { came: "2", sold: "0", counted: String(18 - 3 + quantity) });
+    await page.until(() => [...document.querySelectorAll("#problem button")].find((node) => node.textContent === "Check the result")?.click() ?? document.querySelector(".slip.proven"), "the proof");
+    await page.run(() => location.reload());
+    await page.until(() => document.body.dataset.ready === "" && document.querySelector(".slip.proven"), "the proof again after a reload");
+    await page.close();
+  });
+
+  test("a connected Google Sheet is read again by itself, and a mistake in it changes nothing", async () => {
+    const rows = (days, rice) => `Product,In stock,Delivery days,Cost each,${days}\n${rice}\nOil,60,2,2900,5,6,4${days.split(",").length > 3 ? ",5" : ""}`;
+    let sheet = { ok: true, text: rows("Fri,Sat,Sun", "Rice,60,3,9800,7,9,8") };
+    web.override(`${origins.buyer}/api/sheet`, () => JSON.stringify(sheet));
+    const page = await chrome.open(`${origins.buyer}/`);
+    await page.until(() => document.body.dataset.ready === "", "the page");
+    await ownShop(page, "https://example.com/");
+    await page.until(() => /Paste the link of a Google Sheet/.test(document.querySelector("#own-shop .problems").textContent), "the refusal");
+    await page.run(() => { const form = document.querySelector("#own-shop form"); form.elements.namedItem("link").value = "https://docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit#gid=3"; form.requestSubmit(); });
+    await onFloor(page);
+    assert.match(await page.run(() => document.querySelector("#dockets").innerText), /All clear[\s\S]*Following your Google Sheet/);
+    assert.deepEqual(JSON.parse(web.requests.findLast(({ path: at }) => at === "/api/sheet").body), { id: "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms", gid: "3" });
+    const readNow = () => page.run(() => [...document.querySelectorAll(".following button")].at(0).click());
+    sheet = { ok: true, text: rows("Fri,Sat,Sun,Mon", "Rice,14,3,9800,7,9,8,40") };
+    await readNow();
+    await page.until(() => /1 thing needs you/.test(document.querySelector("#dockets").innerText) && /1 new problem/.test(document.querySelector("#toast").textContent), "the new problem");
+    sheet = { ok: true, text: rows("Fri,Sat,Sun,Mon", "Rice,lots,3,9800,7,9,8,40") };
+    await readNow();
+    await page.until(() => /mistake in it, so nothing was changed/.test(document.querySelector(".following").innerText), "the mistake");
+    assert.match(await page.run(() => document.querySelector("#dockets").innerText), /1 thing needs you/);
+    await page.close();
+  });
+
+  test("a shop opens on another device from one link, which asks first", async () => {
+    const page = await chrome.open(`${origins.buyer}/`);
+    await page.until(() => document.body.dataset.ready === "", "the page");
+    await ownShop(page);
+    await onFloor(page);
+    await page.run(() => { location.hash = "problem/product-1-cover"; });
+    await page.until(() => [...document.querySelectorAll("#problem button")].find((node) => node.textContent === "See the fixes")?.click() ?? document.querySelector("[data-step=price]"), "the fixes");
+    await page.run(() => { location.hash = "floor"; });
+    await onFloor(page);
+    await page.run(() => [...document.querySelectorAll(".tools button")].find((node) => node.textContent === "Open it on another phone").click());
+    const link = (await messageIn(page, "Send it on WhatsApp")).text.split("\n")[1];
+    assert.ok(link.length < 4000, String(link.length));
+    await page.run(() => localStorage.clear());
+    await page.close();
+    const other = await chrome.open(link);
+    await other.until(() => document.querySelector("#handoff"), "the question");
+    assert.equal(await other.run(() => location.hash), "", "the shop does not stay in the address");
+    assert.equal(await other.run(() => localStorage.getItem("countersign:own-company")), null);
+    await other.run(() => document.querySelector("#handoff .primary").click());
+    await onFloor(other);
+    assert.match(await other.run(() => JSON.stringify(localStorage)), /investigate/);
+    await other.close();
+    const bad = await chrome.open(`${link.slice(0, -20)}`);
+    await bad.until(() => /damaged or cut off/.test(document.querySelector("#toast").textContent), "the refusal");
+    await bad.close();
+  });
+
   test("with nobody paying for AI, the whole site works and the chat offers the visitor's own account", async () => {
     const folder = await mkdtemp(path.join(tmpdir(), "countersign-own-"));
     try {

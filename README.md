@@ -1,4 +1,4 @@
-# Countersign
+![Countersign](docs/images/logo.png)
 
 **Countersign reads a business's records, finds what is going wrong and compares the fixes. A person approves one exact fix. It stays open until new records prove that it worked.**
 
@@ -16,7 +16,7 @@ Countersign is an open agentic website for that. Open it and you are on the floo
 4. **Do it.** A person does the work and writes down what was done.
 5. **Prove it.** Only new records can close the problem. When a supplier sold you the fix, its website says what it delivered, and your own count has to agree: 40 bags on its note and 38 on your shelf is not fixed. If the records say it did not work, the problem opens again with its history.
 
-All companies, suppliers and figures are fictional.
+The three sample companies, the supplier and their figures are fictional. Your own shop is not.
 
 ## Who decides what
 
@@ -30,7 +30,14 @@ The agents have no action for approving, recording or closing anything. They are
 
 ## For almost any business
 
-Got a shop? Press **check your own stock list** and paste a table from a spreadsheet: products, stock, delivery days, cost and a few days of sales. It stays in your browser.
+Got a shop? Press **Use your own shop**. It is free, and there is no account.
+
+- **Your records.** Paste a table from a spreadsheet, or connect a Google Sheet. A connected sheet is read again every 5 minutes while the page is open, and each change is added as a dated record.
+- **Your supplier.** A supplier without an agentic website is asked on WhatsApp. Countersign writes the question and, once you have approved, the order. You press send. Type in the price you are told, and the fixes use it.
+- **Your proof.** Count what came, and type what the delivery note says. If the two disagree, the problem stays open.
+- **Your team.** Send the morning list on WhatsApp, set a daily reminder, or open the same shop on another phone from one link.
+
+What it does not do yet: check while every page is closed, keep two phones in step, or connect to a till. Each needs accounts and a server that stores a business's records.
 
 Behind that, a company is [one file](docs/company-file.md): departments, things to watch, rules, records and a floor plan. Three are included, and no code names any of them. Load your own under **Rules**.
 
@@ -52,7 +59,7 @@ npm run deploy   # publish both sites to your own Vercel account
 |---|---|
 | `src/core` | The engine: rules, findings, fixes and proof. [How it works](docs/detection-engine.md) |
 | `src/workflow.js`, `src/session.js` | From a problem to a proven fix. [The controls](docs/problem-to-fix.md) |
-| `src/stock-list.js` | A pasted spreadsheet becomes a company |
+| `src/stock-list.js`, `src/sheet.js` | A spreadsheet becomes a company, and changes in it become records |
 | `companies` | The three sample companies |
 | `sites/buyer` | Countersign: the floor, the steps, and its agents |
 | `sites/supplier` | Harbour Wholesale, a separate fictional supplier with its own agent |

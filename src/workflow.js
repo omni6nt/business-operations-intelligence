@@ -4,7 +4,7 @@
 // afterwards. No step can ask for "resolved": only checkOutcome() leads there.
 import { noteProblem, quoteProblem } from "./core/quote.js";
 import { checkOutcome, quoteRequest, responsesTo } from "./core/respond.js";
-import { DAY, isObject, parseTime, textProblem } from "./core/values.js";
+import { DAY, isObject, numberProblem, parseTime, textProblem } from "./core/values.js";
 
 export const STATUS = Object.freeze({
   investigated: "Investigated", awaiting: "Awaiting approval", approved: "Approved", assigned: "Assigned",
@@ -14,6 +14,8 @@ export const isOpen = ({ status }) => status !== "resolved" && status !== "clear
 const BEFORE_APPROVAL = ["investigated", "reopened", "awaiting"];
 /** A person may date an action or record at most this far after the clock. */
 export const MOST_DAYS_AHEAD = 7;
+/** How many days a price that somebody was told counts for. */
+const TOLD_FOR = 3;
 
 /**
  * @param view { company, entries, now, finding, addedCount, device, committed }
@@ -50,6 +52,23 @@ const STEPS = {
       if (wrong) return refuse(wrong);
       const next = { ...problem, status: problem.status === "awaiting" ? "investigated" : problem.status, proposed: null, quotes: { ...problem.quotes, [id]: quote } };
       return done(log(next, view, { what: "Supplier quoted", by: supplier, text: `${quote.quoteId}. Nothing was ordered`, quote }));
+    },
+  },
+  /** A price that a supplier with no agentic website told somebody, by phone or message. */
+  price: {
+    from: BEFORE_APPROVAL, otherwise: "A response has already been approved.",
+    run(problem, { response: id, supplier, total, days }, view) {
+      const found = current(problem, view);
+      if (!found.ok) return found;
+      const response = found.responses.find((entry) => entry.id === id);
+      if (response?.kind !== "order" || quoteRequest(view.company, problem.rule, response)) return refuse("There is no price to write down for that response.");
+      if (textProblem(supplier, { max: 60 })) return refuse("Enter the supplier's name.");
+      if (numberProblem(total, { min: 0.01 })) return refuse("Enter the price for the whole order, as a number.");
+      if (numberProblem(days, { min: 0.1, max: 365 })) return refuse("Enter how many days it takes, as a number.");
+      const name = supplier.trim();
+      const quote = { told: true, supplier: name, quoteId: `TOLD-${Object.keys(problem.quotes).length + 1}`, quantity: response.quantity, total, leadTimeDays: days, validUntil: new Date(Date.parse(view.device) + TOLD_FOR * DAY).toISOString() };
+      const next = { ...problem, status: problem.status === "awaiting" ? "investigated" : problem.status, proposed: null, quotes: { ...problem.quotes, [id]: quote } };
+      return done(log(next, view, { what: "Price written down", by: name, text: `For ${response.quantity}, in ${days} ${days === 1 ? "day" : "days"}. Somebody typed it in, and nothing was ordered`, quote }));
     },
   },
   /** Put one response forward. It approves nothing. */
@@ -118,6 +137,17 @@ const STEPS = {
       const wrong = textProblem(supplier, { max: 60 }) ? "The supplier's name is missing." : noteProblem(note, response);
       if (wrong) return refuse(wrong);
       return done(log({ ...problem, claim: { supplier, noteId: note.noteId, quantity: note.quantity } }, view, { what: "Supplier's delivery note", by: supplier, text: `${note.noteId}: says it delivered ${note.quantity}` }));
+    },
+  },
+  /** The quantity on a paper delivery note, typed in by somebody. It is compared with the count in the same way. */
+  paper: {
+    from: ["checking"], otherwise: "A delivery note is only useful once an action is recorded.",
+    run(problem, { quantity }, view) {
+      const { response } = problem.approval;
+      const quote = problem.quotes[response.id];
+      if (!response.quoteId || !quote?.told) return refuse("No supplier's price was written down for this response.");
+      if (numberProblem(quantity, { min: 1, max: response.quantity, whole: true })) return refuse(`Enter the quantity on the delivery note, up to the approved ${response.quantity}.`);
+      return done(log({ ...problem, claim: { supplier: quote.supplier, noteId: "on paper", quantity } }, view, { what: "Supplier's delivery note", by: quote.supplier, text: `On paper: says it delivered ${quantity}` }));
     },
   },
   /** Ask the engine. The person asking cannot influence the answer. */

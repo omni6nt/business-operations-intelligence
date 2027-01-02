@@ -6,7 +6,8 @@ import { Session } from "./lib/session.js";
 import { isOpen, STATUS } from "./lib/workflow.js";
 import { $, brief, button, h, toneOf, TONES, wait, when } from "./parts.js";
 import { drawProblem, stepFor } from "./problem.js";
-import { changedElsewhere, erase, forgetOwnCompany, isOurs, keepOwnCompany, load, ownCompany, save } from "./store.js";
+import { floorTools, followSheet } from "./shop-tools.js";
+import { changedElsewhere, erase, forgetOwnCompany, isOurs, keepOwnCompany, keepOwnSheet, keepSteps, load, ownCompany, save } from "./store.js";
 import { drawHistory, drawRecords, drawRules } from "./views.js";
 
 const OWN = "own";
@@ -60,8 +61,11 @@ async function open(id) {
   const query = new URLSearchParams({ company: entry.id });
   history.replaceState(null, "", `?${query}${location.hash}`);
   floor.view = null;
+  // A real business runs on the real clock, so look at its records as of now.
+  if (app.session.live && app.session.act({ do: "look" }).ok) save(entry.id, app.session);
   refresh();
   if (problem) toast(problem, "failed");
+  if (entry.id === OWN) followSheet();
   return true;
 }
 
@@ -74,8 +78,8 @@ export function refresh({ keepView = false } = {}) {
 function drawFloor() {
   const { session } = app;
   floor.draw({ company: session.company, floor: app.plan, results: session.detect().results, problemOf });
-  $("#clock").textContent = `${app.id === OWN ? "As of" : "Sample day:"} ${when(session.stamp(session.now))}`;
-  $("#clock").title = "The sample's own clock. It moves when records are added.";
+  $("#clock").textContent = `${session.live ? "As of" : "Sample day:"} ${when(session.stamp(session.now))}`;
+  $("#clock").title = session.live ? "When these records were last checked." : "The sample's own clock. It moves when records are added.";
 }
 
 /** Put the current route on screen. */
@@ -129,7 +133,7 @@ function drawDockets() {
   const { needs, rest } = dockets();
   $("#dockets").replaceChildren(h("h1", {}, headline(needs)), h("div", { class: "list" }, needs.map(docket)),
     rest.length ? h("details", { class: "fine", open: needs.length === 0 }, h("summary", {}, `${rest.length} ${rest.length === 1 ? "check is" : "checks are"} fine`), h("div", { class: "list" }, rest.map(docket))) : null,
-    button("Walk the floor again", walk, { class: "quiet" }));
+    button("Walk the floor again", walk, { class: "quiet" }), floorTools(needs));
 }
 
 /** The agents go round, and each docket arrives as it is reported. */
@@ -185,13 +189,19 @@ export function eraseAll() {
   forgetOwnCompany();
   return open(app.id === OWN ? COMPANIES[0].id : app.id).then(() => toast(erased ? "Everything you did was erased, in every company." : "This browser did not let the page erase its data. Clear this site's data in the browser's settings.", erased ? "" : "failed"));
 }
-/** Use a company from a file. The session checks the whole file before anything is kept. */
-export async function useOwnCompany(sample) {
-  new Session(sample);
+/**
+ * Use a company from a file, a table or another device. The session checks all of it before anything is kept.
+ * @param sheet the Google Sheet it follows
+ * @param steps what was already done with it, as saved text
+ */
+export async function useOwnCompany(sample, { sheet = null, steps = null } = {}) {
+  if (steps) Session.restore(sample, steps); else new Session(sample);
   erase([OWN]);
   sessions.delete(OWN);
   samples.set(OWN, sample);
   if (!keepOwnCompany(sample)) throw new Error("This browser did not let the page keep the file.");
+  keepOwnSheet(sheet);
+  if (steps) keepSteps(OWN, steps);
   await open(OWN);
   go("floor");
 }

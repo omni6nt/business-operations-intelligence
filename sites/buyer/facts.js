@@ -17,7 +17,7 @@ export function floorFacts(session) {
   const { company } = session;
   const { results, findings } = session.detect();
   return {
-    company: company.name, demonstration: true, checkedAt: session.stamp(session.now),
+    company: company.name, demonstration: !session.live, checkedAt: session.stamp(session.now),
     // The page shows problems in this order too.
     needTheOwnerInThisOrder: waiting(session, findings).map(({ rule }) => rule),
     checks: results.map((result) => ({

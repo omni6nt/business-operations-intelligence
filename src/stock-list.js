@@ -11,7 +11,14 @@ const COLUMNS = [
   ["days", /(delivery|lead|arriv|restock)/i],
   ["cost", /(price|cost)/i],
   ["unit", /^units?$/i],
+  ["phone", /(phone|whatsapp|mobile)/i],
 ];
+/** A number that WhatsApp can open, or null. A local number gets its country code only where that is certain. */
+export function phoneFrom(text, currency) {
+  const digits = String(text ?? "").replace(/\D/g, "");
+  if (currency === "NGN" && /^0?[789]\d{9}$/.test(digits)) return `234${digits.slice(-10)}`;
+  return /^[1-9]\d{9,14}$/.test(digits) ? digits : null;
+}
 export const EXAMPLE = [
   ["Product", "In stock", "Delivery days", "Cost each", "Fri", "Sat", "Sun", "Mon"],
   ["Rice 5kg", "18", "3", "9800", "7", "9", "8", "6"],
@@ -68,6 +75,7 @@ export function companyFromTable(text, { name, currency, cash, cover = 3 }, { no
   const stamp = stampIn(zone);
   const items = [];
   const entries = [];
+  const table = [];
   rows.forEach((row, index) => {
     const product = row[where.name] ?? "";
     const line = `Row ${index + 2}${product ? ` (${product.slice(0, 40)})` : ""}`;
@@ -91,7 +99,9 @@ export function companyFromTable(text, { name, currency, cash, cover = 3 }, { no
     const enough = (forDays) => Math.max(1, Math.ceil(perDay * forDays));
     // Two sizes to compare: enough to meet the rule again, and about a week more.
     const quantities = [...new Set([enough(Math.max(days, cover) + days + 1), enough(Math.max(days, cover) + days + 7)])];
-    items.push({ id, kind: "stock", name: product.slice(0, 60), unit: (row[where.unit] || "units").slice(0, 20), deliveries: [{ id: "usual", name: "Usual", days, fee: 0, unitCost: cost }], orderOptions: quantities.map((quantity) => ({ quantity, delivery: "usual" })) });
+    const phone = phoneFrom(row[where.phone], currency);
+    table.push({ name: product, count, sold });
+    items.push({ id, kind: "stock", ...(phone ? { phone } : {}), name: product.slice(0, 60), unit: (row[where.unit] || "units").slice(0, 20), deliveries: [{ id: "usual", name: "Usual", days, fee: 0, unitCost: cost }], orderOptions: quantities.map((quantity) => ({ quantity, delivery: "usual" })) });
     sold.forEach((number, day) => {
       // An empty day is unknown, not zero, so no record is made for it.
       if (number !== null && !Number.isNaN(number)) entries.push({ id: `${id}-sold-${day + 1}`, item: id, type: "use", at: stamp(now - (sales.length - day) * DAY), value: round(number), source: "typed" });
@@ -101,7 +111,7 @@ export function companyFromTable(text, { name, currency, cash, cover = 3 }, { no
   if (problems.length) return { ok: false, problems: problems.slice(0, 8) };
 
   const sample = {
-    startsAt: stamp(now),
+    live: true, startsAt: stamp(now),
     company: {
       name: String(name ?? "").trim() || "My business", industry: "Shop", currency, limits: { cash, singleOrder: cash },
       departments: [{ id: "stock", name: "Stock", contact: "Whoever looks after stock" }], items,
@@ -110,7 +120,7 @@ export function companyFromTable(text, { name, currency, cash, cover = 3 }, { no
     entries,
   };
   try { new Session(sample); } catch (error) { return { ok: false, problems: [error.message] }; }
-  return { ok: true, sample, products: items.length, days: sales.length };
+  return { ok: true, sample, products: items.length, days: sales.length, table: { headings: sales.map((index) => heading[index]), rows: table } };
 }
 
 const stampIn = (zone) => (time) => {

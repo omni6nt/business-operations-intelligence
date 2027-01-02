@@ -41,16 +41,17 @@ export async function buildSites({ out = path.join(ROOT, "dist"), origins, funde
   }));
   const buyer = path.join(out, "buyer");
   await addFiles("buyer", buyer, [
-    "index.html", "app.css", "icon.svg", "main.js", "app.js", "floor.js", "problem.js", "views.js", "charts.js", "parts.js", "store.js", "facts.js", "ask.js",
-    "supplier.js", "own-shop.js", "consent.js", "site-actions.js", "check-action.js", "bridge/bridge-actions.js", "lib-ai-router.js", "api/ai/status.js", "api/ai/v1/chat/completions.js",
+    "index.html", "app.css", "icon.svg", "app.webmanifest", "main.js", "app.js", "floor.js", "problem.js", "views.js", "charts.js", "parts.js", "store.js", "facts.js", "ask.js",
+    "supplier.js", "own-shop.js", "shop-tools.js", "messages.js", "handoff.js", "lib-sheet.js", "api/sheet.js", "consent.js", "site-actions.js", "check-action.js", "bridge/bridge-actions.js", "lib-ai-router.js", "api/ai/status.js", "api/ai/v1/chat/completions.js",
   ], values);
   // Vercel reads the functions as modules only with this.
   await writeJson(path.join(buyer, "package.json"), { private: true, type: "module" });
   await cp(path.join(ROOT, "src/core"), path.join(buyer, "lib/core"), { recursive: true, filter: (file) => !file.endsWith(".test.js") });
   for (const { id } of companies) await copy(path.join(ROOT, `companies/${id}.json`), path.join(buyer, `companies/${id}.json`));
-  for (const file of ["supplier-agent.js", "approval.js", "session.js", "workflow.js", "stock-list.js"]) {
+  for (const file of ["supplier-agent.js", "approval.js", "session.js", "workflow.js", "stock-list.js", "sheet.js"]) {
     await copy(path.join(ROOT, "src", file), path.join(buyer, "lib", file));
   }
+  for (const size of [192, 512]) await copy(path.join(SITES, `buyer/icon-${size}.png`), path.join(buyer, `icon-${size}.png`));
   await cp(path.join(SITES, "buyer/fonts"), path.join(buyer, "fonts"), { recursive: true });
   const suppliers = [{ id: "harbour_wholesale", name: "Harbour Wholesale", link: `${map.supplier}/`, network: `${map.supplier}/harbour_wholesale` }];
   await writeFile(path.join(buyer, "config.js"),

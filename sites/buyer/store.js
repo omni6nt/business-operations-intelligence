@@ -4,6 +4,7 @@ import { Session } from "./lib/session.js";
 
 const PREFIX = "countersign:session:";
 const OWN = "countersign:own-company";
+const SHEET = "countersign:own-sheet";
 /** What this page last read or wrote, to notice a change made in another tab. */
 const known = new Map();
 
@@ -41,4 +42,9 @@ export const isOurs = (key) => key === null || key.startsWith(PREFIX);
 /** A company the visitor loaded from a file. It stays in this browser. */
 export const ownCompany = () => { try { return JSON.parse(read(OWN)); } catch { return null; } };
 export const keepOwnCompany = (sample) => write(OWN, JSON.stringify(sample));
-export const forgetOwnCompany = () => { try { localStorage.removeItem(OWN); } catch { /* nothing was kept */ } };
+/** The Google Sheet it follows: { id, gid, about, table, readAt, changedAt }. Null when it was pasted. */
+export const ownSheet = () => { try { return JSON.parse(read(SHEET)); } catch { return null; } };
+export const keepOwnSheet = (sheet) => write(SHEET, JSON.stringify(sheet));
+export const savedSteps = (id) => read(PREFIX + id);
+export const keepSteps = (id, text) => write(PREFIX + id, text);
+export const forgetOwnCompany = () => { try { localStorage.removeItem(OWN); localStorage.removeItem(SHEET); } catch { /* nothing was kept */ } };
