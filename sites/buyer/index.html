@@ -4,9 +4,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#1c2a78">
-    <meta name="description" content="Agents walk your business, find what is going wrong and bring you fixes. Nothing happens until you countersign, and nothing closes until it is proven.">
+    <meta name="description" content="Know what’s going wrong in your shop, before it costs you. Countersign checks your stock, its AI agents ask your suppliers’ websites for prices, and a problem stays open until it’s really fixed.">
     <meta property="og:title" content="Countersign">
-    <meta property="og:description" content="Agents find the problem. You countersign the fix. New evidence proves it.">
+    <meta property="og:description" content="Know what’s going wrong in your shop, before it costs you.">
     <title>Countersign</title>
     <link rel="icon" href="./icon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="./icon-192.png">
@@ -29,10 +29,14 @@
     <main id="main">
       <div id="floor-stage"><svg id="floor" aria-label="The company's floor" role="group"></svg></div>
       <section id="start" aria-labelledby="start-title">
-        <h1 id="start-title">Walk the floor before you open.</h1>
-        <p>Countersign finds what is going wrong in a small business. Its AI agents explain it, and ask suppliers’ own websites for prices, even ones you add yourself. You approve one exact fix, and it stays open until the records prove that it worked.</p>
-        <div id="choices" role="group" aria-label="Choose a company"></div>
-        <div class="aside"><button type="button" id="own-open">Use your own shop</button><p>The three above are made up. No account and no AI key needed.</p></div>
+        <div class="pitch">
+          <h1 id="start-title">Know what’s going wrong in your shop, before it costs you.</h1>
+          <p>Countersign checks your stock. Its AI agents ask your suppliers’ websites for prices. And a problem stays open until it’s really fixed.</p>
+          <div class="ways" id="choices"></div>
+          <p class="free">Free. No sign-up.</p>
+          <p class="also" id="also"></p>
+        </div>
+        <div id="story"></div>
       </section>
       <aside id="dockets" aria-label="What the agents found"></aside>
       <section id="problem" aria-label="Problem"></section>

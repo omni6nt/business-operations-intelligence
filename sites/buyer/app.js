@@ -1,12 +1,13 @@
 // The app: which company and view are open, and the one way any step is taken. Every button,
 // and every agent's action, goes through act(), so all of them meet the same checks.
-import { COMPANIES } from "./config.js";
+import { COMPANIES, SUPPLIERS } from "./config.js";
 import { Floor } from "./floor.js";
 import { Session } from "./lib/session.js";
 import { isOpen, STATUS } from "./lib/workflow.js";
 import { $, brief, button, h, toneOf, TONES, wait, when } from "./parts.js";
 import { drawProblem, stepFor } from "./problem.js";
 import { floorTools, followSheet } from "./shop-tools.js";
+import { startStory } from "./story.js";
 import { changedElsewhere, erase, forgetOwnCompany, isOurs, keepOwnCompany, keepOwnSheet, keepSteps, load, ownCompany, save } from "./store.js";
 import { drawHistory, drawRecords, drawRules } from "./views.js";
 
@@ -24,7 +25,8 @@ const listeners = [];
 /** Call something after each change, such as the quick answers. */
 export const onChange = (listener) => listeners.push(listener);
 
-const listed = () => [...COMPANIES, ...(ownCompany() ? [{ id: OWN, name: ownCompany().company.name, industry: "Your own company" }] : [])];
+/** A made-up company always says that it is a sample. */
+const listed = () => [...COMPANIES.map((company) => ({ ...company, industry: `Sample ${company.industry.toLowerCase()}` })), ...(ownCompany() ? [{ id: OWN, name: ownCompany().company.name, industry: "Your own company" }] : [])];
 export const go = (route) => { if (location.hash === `#${route}`) show(); else location.hash = route; };
 const route = () => { const [view = "", rule = null] = location.hash.slice(1).split("/"); return { view: ["floor", "records", "history", "rules", "problem"].includes(view) ? view : "start", rule }; };
 
@@ -95,6 +97,7 @@ function show() {
     if (link.hash === `#${view}` || (view === "problem" && link.hash === "#floor")) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current");
   }
   if (view !== "start") document.title = `${view === "problem" ? itemOf(rule).name : view[0].toUpperCase() + view.slice(1)} | Countersign`;
+  if (view === "start") drawStart();
   if (view === "floor" && !walking) drawDockets();
   if (view === "problem") { drawProblem($("#problem"), rule); walking = false; }
   if (view === "records") drawRecords($("#sheet"));
@@ -223,27 +226,19 @@ export function changeOwn(edit) {
 }
 export const currentSample = () => samples.get(app.id);
 
-/** The start: each company's own floor, small and live. */
-async function drawStart() {
-  const cards = COMPANIES.map(({ id, name, industry }) => {
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("aria-hidden", "true");
-    const count = h("span", { class: "count" }, " ");
-    const card = h("button", { type: "button", class: "choice", "data-company": id, onclick: () => enter(id) }, svg, h("strong", {}, industry), h("span", {}, name.replace(" (fictional)", "")), count);
-    return { id, svg, card, count };
-  });
-  $("#choices").replaceChildren(...cards.map(({ card }) => card));
-  await Promise.all(cards.map(async ({ id, svg, count }) => {
-    const sample = samples.get(id) ?? (await (await fetch(new URL(COMPANIES.find((entry) => entry.id === id).file, import.meta.url))).json());
-    samples.set(id, sample);
-    const session = new Session(sample);
-    const { results, findings } = session.detect();
-    const mini = new Floor(svg, { onPick() {} });
-    mini.draw({ company: session.company, floor: sample.floor, results, problemOf: () => null });
-    mini.pins.remove();
-    mini.people.remove();
-    count.textContent = `${findings.length} ${findings.length === 1 ? "problem" : "problems"} this morning`;
-  }));
+/** The start: the visitor's own shop first, then the samples, then the suppliers' own websites. */
+function drawStart() {
+  const [first, ...others] = COMPANIES;
+  const own = ownCompany()?.company.name;
+  const sample = (text, { id }, attributes) => button(text, () => enter(id).catch(fail), { "data-company": id, ...attributes });
+  const openNew = async () => { const { openOwnShop } = await import("./own-shop.js"); openOwnShop(); };
+  $("#choices").replaceChildren(...[
+    own && button(`Open ${own}`, () => enter(OWN).catch(fail), { id: "own-back", class: "main" }),
+    button(own ? "Start with a new list" : "Check my shop", openNew, { id: "own-open", class: own ? "" : "main" }),
+    sample("Try a sample shop", first, {})].filter(Boolean));
+  const between = (list, last) => list.flatMap((node, index) => [index === 0 ? "" : index === list.length - 1 ? ` ${last} ` : ", ", node]);
+  $("#also").replaceChildren("It also works for ", ...between(others.map((company) => sample(`a ${company.industry.toLowerCase()}`, company, { class: "link" })), "or"), ".",
+    h("br"), "The sample’s suppliers have their own websites: ", ...between(SUPPLIERS.map(({ name, link }) => h("a", { href: link, target: "_blank", rel: "noopener" }, name)), "and"), ".");
 }
 async function enter(id) {
   if (!(await open(id))) return;
@@ -253,7 +248,6 @@ async function enter(id) {
   walk();
 }
 
-$("#own-open").addEventListener("click", async () => { const { openOwnShop } = await import("./own-shop.js"); openOwnShop(); });
 const fail = (error) => { document.body.dataset.view = "start"; $("#start-title").textContent = "This page could not load the company."; toast(error.message, "failed"); console.error(error); };
 $("#company").addEventListener("change", (event) => { const { view } = route(); open(event.target.value).then(() => go(view === "problem" || view === "start" ? "floor" : view)).catch(fail); });
 addEventListener("hashchange", () => { if (performance.now() - toastAt > 500) $("#toast").textContent = ""; floor.stop(); if (route().view !== "floor") walking = false; show(); });
@@ -267,7 +261,9 @@ addEventListener("storage", ({ key }) => {
 addEventListener("resize", () => { const { view, rule } = route(); if (app.session && !walking) floor.look(view === "problem" ? rule : null); });
 
 export const ready = (async () => {
-  await Promise.all([drawStart(), open(new URLSearchParams(location.search).get("company") ?? COMPANIES[0].id)]);
+  drawStart();
+  startStory();
+  await open(new URLSearchParams(location.search).get("company") ?? COMPANIES[0].id);
   document.body.dataset.ready = "";
 })().catch(fail);
 export { floor, stepFor };

@@ -89,15 +89,27 @@ describe("the sites in Chrome", { skip }, () => {
   describe("the floor", () => {
     test("the start offers every company, and choosing one begins the round with no key and no account", async () => {
       page = await openSite(chrome, `${origins.buyer}/`);
-      const cards = await page.run(() => [...document.querySelectorAll(".choice")].map((node) => node.innerText));
-      assert.equal(cards.length, COMPANIES.length);
-      assert.match(cards[0], /Supermarket[\s\S]*3 problems this morning/);
+      assert.deepEqual(await page.run(() => [...document.querySelectorAll("#choices button")].map((node) => node.textContent)), ["Check my shop", "Try a sample shop"]);
+      assert.deepEqual(await page.run(() => [...document.querySelectorAll("#start [data-company]")].map((node) => node.dataset.company)), COMPANIES);
       await page.run(() => document.querySelector('[data-company="factory"]').click());
       await page.until(() => document.querySelectorAll("#dockets .docket").length > 0, "the first report");
       assert.match(await page.run(() => document.querySelector("#dockets h1").textContent), /Checking every department/);
       await press("Skip");
       assert.deepEqual(Object.keys((await view()).dockets), ["motor-temperature", "film-cover", "maintenance-spending"]);
       assert.equal(await page.run(() => location.search), "?company=factory");
+    });
+
+    test("the moving picture tells the whole story, can be paused, and stands still for anyone who asked", async () => {
+      page = await openSite(chrome, `${origins.buyer}/`);
+      await page.until(() => document.querySelector("#story").dataset.step === "1", "the next moment");
+      await page.run(() => document.querySelector("#story .hold").click());
+      const at = await page.run(() => document.querySelector("#story").dataset.step);
+      await new Promise((resolve) => { setTimeout(resolve, 3200); });
+      assert.deepEqual(await page.run(() => [document.querySelector("#story").dataset.step, document.querySelector("#story .hold").textContent]), [at, "Play"]);
+      await chrome.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] }, page.sessionId);
+      await page.run(() => location.reload());
+      await page.until(() => document.querySelector("#story")?.dataset.step === "5", "how it ends");
+      assert.equal(await page.run(() => document.querySelector("#story .hold").textContent), "Play");
     });
 
     test("the round ends by itself with every problem listed", async () => {

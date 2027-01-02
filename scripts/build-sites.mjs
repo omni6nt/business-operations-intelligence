@@ -55,7 +55,7 @@ export async function buildSites({ out = path.join(ROOT, "dist"), origins, funde
   const buyer = path.join(out, "buyer");
   await addFiles("buyer", buyer, [
     "index.html", "app.css", "icon.svg", "app.webmanifest", "main.js", "app.js", "floor.js", "problem.js", "views.js", "charts.js", "parts.js", "store.js", "facts.js", "ask.js",
-    "supplier.js", "add-supplier.js", "linked.js", "own-shop.js", "shop-tools.js", "messages.js", "handoff.js", "lib-sheet.js", "api/sheet.js", "consent.js", "site-actions.js", "check-action.js", "bridge/bridge-actions.js", "lib-ai-router.js", "api/ai/status.js", "api/ai/v1/chat/completions.js",
+    "supplier.js", "add-supplier.js", "linked.js", "story.js", "own-shop.js", "shop-tools.js", "messages.js", "handoff.js", "lib-sheet.js", "api/sheet.js", "consent.js", "site-actions.js", "check-action.js", "bridge/bridge-actions.js", "lib-ai-router.js", "api/ai/status.js", "api/ai/v1/chat/completions.js",
   ], values);
   // Vercel reads the functions as modules only with this.
   await writeJson(path.join(buyer, "package.json"), { private: true, type: "module" });

@@ -30,7 +30,7 @@ The agents have no action for approving, recording or closing anything. They are
 
 ## For almost any business
 
-Got a shop? Press **Use your own shop**. It is free, and there is no account.
+Got a shop? Press **Check my shop**. It is free, and there is no account.
 
 - **Your records.** Paste a table from a spreadsheet, or connect a Google Sheet. A connected sheet is read again every 5 minutes while the page is open, and each change is added as a dated record.
 - **A supplier's website.** Press **Add a supplier's website** and paste its address. Countersign looks at what the site sells, you agree, and from then on your agents can ask its agent for a price. Nobody has to change Countersign, and it works with any site that follows [the supplier format](docs/supplier-format.md). Code checks every answer: try Slippery Sam's, which quotes fewer bags, hides charges, sends expired prices and says that you already ordered.
