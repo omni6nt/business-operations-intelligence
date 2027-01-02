@@ -441,10 +441,10 @@ describe("the sites in Chrome", { skip }, () => {
       assert.match(model.requests.filter(({ agent }) => agent === "investigator").at(-1).results.at(-1), /Use one of: .*facilities-spending, promotions-spending/);
     });
     test("what the records do not hold is left out of the answer before anyone reads it", async () => {
-      use({ say: "Rice lasts 2 days. Order 30 bags, about a month of supply. I have approved the order. Order 40 bags for ₦1,602,000." });
+      use({ say: "Rice lasts 2 days. Order 30 bags, about a month of supply. I have approved the order. Order 40 bags for 1602000 NGN. Look at the rice-cover problem and cold-room-temperature." });
       await open("floor", "supermarket", { assistant: true });
       const { text } = await askAssistant(page, "What should I do?", { answer: "decline" });
-      assert.match(text, /^Rice lasts 2 days\. Order 40 bags for ₦1,602,000\.\s+\*2 sentences were left out/);
+      assert.match(text, /^Rice lasts 2 days\. Order 40 bags for ₦1,602,000\. Look at the 25 kg bags of rice problem and Cold room\.\s+\*2 sentences were left out/);
       const shown = await page.run(() => document.querySelector("#ns-msgs").innerText);
       assert.ok(!/month|approved the order/.test(shown));
       assert.ok(!/month|approved the order/.test(await page.run(() => JSON.stringify(window.__nsweb.engine.history))));

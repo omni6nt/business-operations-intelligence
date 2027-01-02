@@ -3,7 +3,7 @@
 import { app, go, onChange, toast } from "./app.js";
 import { SITE_PAYS_FOR_AI } from "./config.js";
 import { guardConsent } from "./consent.js";
-import { factsToCheck, quickQuestions } from "./facts.js";
+import { factsToCheck, inPlainWords, quickQuestions } from "./facts.js";
 import { checkAnswer } from "./lib/core/check-answer.js";
 import { $, button, h } from "./parts.js";
 
@@ -55,7 +55,7 @@ function checkAnswers(engine) {
       delete document.body.dataset.chatting;
       throw error;
     });
-    const { text, leftOut, figures } = checkAnswer(result.text, factsToCheck(app.session));
+    const { text, leftOut, figures } = checkAnswer(inPlainWords(app.session, result.text), factsToCheck(app.session));
     const last = engine.history.at(-1);
     if (last?.role === "assistant") last.content = last.content.replace(result.text, text);
     if (!text) delete document.body.dataset.chatting;

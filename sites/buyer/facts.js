@@ -8,14 +8,18 @@ import { brief, duration, money } from "./parts.js";
 
 const itemOf = (company, result) => company.items.find(({ id }) => id === result.item);
 const openProblem = (session, rule) => session.problems.find((problem) => problem.rule === rule && isOpen(problem));
+/** Problems that no approved fix is dealing with yet, the first one first. */
+const waiting = (session, findings) => findings.filter((result) => !session.problems.some((problem) => problem.rule === result.rule && problem.approval && isOpen(problem)));
 /** A private reason is replaced by one with no amounts. The engine's own reasons for budgets have none. */
 const safe = (result) => result.reason;
 
 export function floorFacts(session) {
   const { company } = session;
-  const { results } = session.detect();
+  const { results, findings } = session.detect();
   return {
     company: company.name, demonstration: true, checkedAt: session.stamp(session.now),
+    // The page shows problems in this order too.
+    needTheOwnerInThisOrder: waiting(session, findings).map(({ rule }) => rule),
     checks: results.map((result) => ({
       problem: result.rule, about: itemOf(company, result).name, department: company.departments.find(({ id }) => id === result.department).name,
       state: { fails: "needs attention", watching: "watching", not_enough_data: "not enough data", passes: "healthy" }[result.state],
@@ -63,6 +67,13 @@ export function factsToCheck(session) {
   return knownFacts([floorFacts(session), rules.map((rule) => problemFacts(session, rule))], compared, session.problems.map(({ quotes }) => quotes));
 }
 
+/** An agent's words with names in place of ids, and money as the page writes it. */
+export function inPlainWords(session, text) {
+  const { company } = session;
+  const named = company.rules.reduce((words, { id, item }) => words.replace(new RegExp(`(?<![\\w-])["'“\`]?${id}["'”\`]?(?![\\w-])`, "gi"), company.items.find((entry) => entry.id === item).name), String(text));
+  return named.replace(new RegExp(`(?<![\\d.,])(\\d[\\d,]*(?:\\.\\d+)?) ?${company.currency}\\b`, "g"), (_, value) => money(company, Number(value.replaceAll(",", ""))));
+}
+
 /**
  * The one entry that an agent's words point to, or null. Models shorten and misspell ids,
  * and a word in common is enough when only one entry has it. A tie is null, so nothing is ever guessed between two.
@@ -81,7 +92,7 @@ export const problemIds = (session) => session.company.rules.map((rule) => ({ id
 export function quickQuestions(session, rule) {
   const { company } = session;
   const { results, findings } = session.detect();
-  const open = findings.filter((result) => !session.problems.some((problem) => problem.rule === result.rule && problem.approval && isOpen(problem)));
+  const open = waiting(session, findings);
   const name = (result) => itemOf(company, result).name;
   const best = (id) => session.responses(id).find(({ suggested }) => suggested);
   const here = rule && results.find((result) => result.rule === rule);

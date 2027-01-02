@@ -46,7 +46,7 @@ Call website_read_floor. Always do this first. It lists the problems and their i
 - The owner wants a price or a quote: call supplier_price with request "<the id>", and nobody else. If the owner names no problem, use the one you talked about last, or else the first stock problem. Costs from fixer are estimates, never the supplier's price.
 - Why something is happening: call investigator with request "<the id>".
 - What can be done: call fixer with request "<the id>". If the owner asks why and what, call both.
-- What needs attention first: answer from the floor itself. Ask nobody.
+- What needs attention first: answer from the floor itself, and ask nobody. Follow needTheOwnerInThisOrder. Say what comes first, with its finding, and then give each other one a short sentence with its finding. Use each one's "about" name.
 - When the question is about one problem, also call website_show_problem with its id.
 Ask each agent at most once. Every agent takes one field, named request.
 
