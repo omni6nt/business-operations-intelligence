@@ -85,14 +85,14 @@ export async function startAssistant() {
     checkAnswers(engine);
     [...document.querySelectorAll("#agent-app button")].find((node) => node.textContent.trim() === "New chat")?.addEventListener("click", () => { delete document.body.dataset.chatting; $("#samples").hidden = !SITE_PAYS_FOR_AI; });
     const hello = $("#agent-app .ns-msg.bot");
-    if (hello && SITE_PAYS_FOR_AI) hello.textContent = "Ask why something is wrong, what could fix it, or what the supplier would charge. You will be asked before anything leaves this page.";
+    if (hello && SITE_PAYS_FOR_AI) hello.textContent = "Ask me what is wrong, what could fix it, or what suppliers charge.";
     if (!SITE_PAYS_FOR_AI) {
       status.textContent = "Optional: to talk with the agents in your own words, connect your own AI account below. The quick answers above need nothing.";
       document.body.dataset.assistant = "";
       return;
     }
     const ready = await fetch("./api/ai/status").then((response) => (response.ok ? response.json() : null)).catch(() => null);
-    status.textContent = ready?.ready === false ? "The AI chat is resting. The quick answers above still work." : "Ask anything about this company. This site pays for the AI, so you need no key.";
+    status.textContent = ready?.ready === false ? "The AI chat is resting. The quick answers above still work." : "Free to use. You say yes before anything is sent.";
     if (ready?.ready !== false) await drawSamples();
   } catch (error) {
     status.textContent = "The AI chat could not load. The quick answers above still work.";

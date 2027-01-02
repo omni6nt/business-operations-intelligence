@@ -21,7 +21,7 @@ h3 { font-size: 16px; }
 p { max-width: 66ch; }
 a { color: inherit; }
 .small, small { color: var(--ink-soft); font-size: 14px; }
-.lead { font-size: 19px; line-height: 1.4; }
+.lead { font-size: 19px; line-height: 1.4; } .lead.big { font-size: 26px; font-weight: 700; line-height: 1.25; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button, .button { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 10px 18px; border: 2px solid var(--ink); border-radius: 6px; background: var(--sheet); font-weight: 700; line-height: 1.2; text-decoration: none; cursor: pointer; }
@@ -198,8 +198,9 @@ body[data-view="start"] .ask { margin-left: auto; }
 .offers > [data-works="false"] { border-color: #b0103c; }
 .offers strong { font-size: 26px; } .offers .verdict { margin-top: 4px; } .offers small { color: var(--ink-soft); }
 .offers .odd { color: #b0103c; font-size: inherit; }
+.others > * + * { margin-top: 12px; } .options details > summary { margin: 8px 0; }
 .linked { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; } .linked li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border: 1px solid var(--line, #c9cede); border-radius: 8px; }
-#new-supplier { width: min(620px, calc(100vw - 32px)); } #new-supplier form, #new-supplier label { display: grid; gap: 10px; } #new-supplier label { gap: 4px; } #new-supplier select { width: 100%; } #new-supplier .found:not(:empty) { padding-top: 14px; border-top: 2px solid var(--yellow); }
+#new-supplier { width: min(620px, calc(100vw - 32px)); } #new-supplier form, #new-supplier label { display: grid; gap: 10px; } #new-supplier label { gap: 4px; } #new-supplier select { width: 100%; } 
 #new-supplier .problems:empty { display: none; } button.link { min-height: 0; padding: 0; border: 0; background: none; color: inherit; text-decoration: underline; font: inherit; }
 .sides { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 18px; padding: 18px 22px; border-left: 6px solid #5fbf8a; background: #dff5e7; }
 .sides[data-agree="false"] { border-color: #b0103c; background: var(--pink, #ffd0da); }

@@ -81,7 +81,7 @@ export function drawRules(place) {
     const answer = act({ ...step, value: event.target.value === "" ? null : Number(event.target.value) }, { quiet: true });
     if (answer.ok) { toast("Changed. Every rule was checked again."); drawRules(place); } else event.target.value = value;
   } }), h("small", {}, unit));
-  place.replaceChildren(heading("Rules", h("p", {}, "The company sets the limits. The same engine runs every business, and nothing about this one is written into the code.")), h("div", { class: "columns" },
+  place.replaceChildren(heading("Rules"), h("div", { class: "columns" },
     h("div", { class: "cards" }, company.rules.map((rule) => {
       const item = company.items.find(({ id }) => id === rule.item);
       const { settings } = RULE_TYPES[rule.type];
@@ -91,8 +91,8 @@ export function drawRules(place) {
     })),
     h("aside", {}, h("h2", {}, "Spending limits"), number({ label: "Cash you can use", unit: company.currency, value: company.limits.cash, step: { do: "limit", limit: "cash" } }), number({ label: "Most for one order", unit: company.currency, value: company.limits.singleOrder, step: { do: "limit", limit: "singleOrder" } }),
       session.committed > 0 && h("p", { class: "small" }, `${money(company, session.committed)} is already spent on, or promised to, approved fixes.`),
-      h("h2", {}, "Use it for your own shop"), h("p", {}, "Paste your stock list from a spreadsheet, or connect a Google Sheet to follow."), h("div", { class: "actions" }, button("Check my own stock", openOwnShop)),
-      h("h2", {}, "Or set up everything"), h("p", {}, "A company is one file: departments, things to watch, rules, records and a floor plan. Download this one, edit it, and load it back. It stays in this browser."),
+      h("h2", {}, "Your own shop"), h("div", { class: "actions" }, button("Check my own stock", openOwnShop)),
+      h("details", {}, h("summary", {}, "For developers"), h("p", {}, "A company is one file. Download this one, edit it, and load it back."),
       h("div", { class: "actions" }, button("Download this company", () => download(`${app.id}.json`, currentSample())),
         h("label", { class: "button" }, "Load a company file", h("input", { type: "file", id: "own-file", accept: ".json,application/json", class: "visually-hidden", onchange: async (event) => {
           const [file] = event.target.files;
@@ -104,7 +104,7 @@ export function drawRules(place) {
           } catch (error) { toast(error instanceof SyntaxError ? "That file is not readable JSON." : error.message, "failed"); }
           event.target.value = "";
         } }))),
-      h("h2", {}, "Use it from another website"), h("p", {}, "Any agentic website can send its own records to this engine and get the findings back, with no AI and no key. ", h("a", { href: `${SUPPLIERS[0].link}#warehouse`, target: "_blank", rel: "noopener" }, `See ${SUPPLIERS[0].name} do it`), "."),
+      h("h2", {}, "Use it from another website"), h("p", {}, "Any agentic website can send its own records to this engine and get the findings back, with no AI and no key. ", h("a", { href: `${SUPPLIERS[0].link}#warehouse`, target: "_blank", rel: "noopener" }, `See ${SUPPLIERS[0].name} do it`), ".")),
       h("h2", {}, "Start again"), button("Erase everything I did", eraseAll, { id: "reset" }))));
 }
 

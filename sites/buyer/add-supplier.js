@@ -23,12 +23,13 @@ export function openAddSupplier({ item, company }) {
       const site = await inspectSupplier(valuesOf(look).link, { Bridge: ActionBridgeClient, own: location.origin });
       if (site.currency !== company.currency) says.replaceChildren(h("p", {}, `It sells in ${site.currency || "another currency"}, and your shop uses ${company.currency}, so its prices would be refused.`));
       place.replaceChildren(confirm(site));
+      look.hidden = true;
       place.querySelector("select").focus();
     } catch (error) { says.replaceChildren(h("p", {}, error.message), h("p", { class: "small" }, h("a", { href: FORMAT, target: "_blank", rel: "noopener" }, "See the supplier format"))); }
     send.disabled = false;
     send.textContent = "Look at this website";
   } },
-  h("p", {}, "Paste the address of a supplier whose website has an agent. This opens the site to see what it sells. Nothing about your shop is sent."),
+  h("p", {}, "Paste your supplier's address. Nothing about your shop is sent."),
   field("The supplier's website", "link", { inputmode: "url", maxlength: "300", placeholder: "supplier.example" }),
   h("p", { class: "small" }, "To try it: ", EXAMPLE_SITES.flatMap(([name, address], index) => [index ? " or " : "", button(name, () => { look.elements.namedItem("link").value = address; look.requestSubmit(); }, { class: "link" })]), "."),
   h("div", { class: "actions" }, h("button", { type: "submit", class: "primary" }, "Look at this website"), button("Cancel", () => dialog.close())));
@@ -55,8 +56,8 @@ export function openAddSupplier({ item, company }) {
     h("dl", {}, h("dt", {}, "It calls itself"), h("dd", {}, site.calls), h("dt", {}, "Address"), h("dd", {}, site.host)),
     h("label", {}, h("span", {}, `Which of its products is ${item.name}?`), h("select", { name: "sku", required: true, onchange: show }, site.products.map(({ sku, name }) => h("option", { value: sku }, name)))),
     h("label", {}, h("span", {}, "Which delivery?"), ways),
-    h("p", { class: "small" }, `Check that it is the same size as yours. Anybody can call a website anything, so add it only if you know this address.${site.sharesNotes ? "" : " It does not share delivery notes, so a fix from it cannot be closed here yet."}`),
-    h("div", { class: "actions" }, h("button", { type: "submit", class: "primary" }, "Use this supplier")));
+    h("p", { class: "small" }, `Check the size, and that you know this address.${site.sharesNotes ? "" : " It does not share delivery notes, so a fix from it cannot be closed here yet."}`),
+    h("div", { class: "actions" }, h("button", { type: "submit", class: "primary" }, "Use this supplier"), button("Back", () => { place.replaceChildren(); says.replaceChildren(); look.hidden = false; })));
     // Start on the product whose name is most like the shop's own. The owner still has to agree.
     const words = (text) => new Set(text.toLowerCase().replace(/(\d)\s+(?=kg|g|l|ml|cl)/g, "$1").split(/[^a-z0-9]+/).filter(Boolean));
     const mine = words(item.name);

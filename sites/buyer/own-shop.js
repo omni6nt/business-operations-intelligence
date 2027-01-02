@@ -15,7 +15,7 @@ export function openOwnShop() {
   table.value = EXAMPLE;
   const link = field("Link to your sheet", "link", { inputmode: "url", maxlength: "300", required: false, placeholder: "https://docs.google.com/spreadsheets/d/…" });
   const parts = {
-    paste: h("div", { class: "way" }, h("p", { id: "own-help" }, "Copy your table from Excel or Google Sheets and paste it over this example. The day columns are what you sold each day, oldest first, ending with yesterday. Leave a day empty if nobody wrote it down."), table),
+    paste: h("div", { class: "way" }, h("p", { id: "own-help" }, "Paste your own table over this example. Day columns hold what you sold, oldest first."), table),
     sheet: h("div", { class: "way" }, h("p", {}, "Countersign reads your sheet again by itself, so you only keep the sheet up to date."),
       h("ol", {}, h("li", {}, "Use the same columns as the example. Each day, add one column for what was sold, and correct \"In stock\". ", h("a", { href: exampleFile(), download: "stock-list-example.csv" }, "Get the example file"), "."), h("li", {}, "In Google Sheets, press Share, and set General access to \"Anyone with the link\"."), h("li", {}, "Paste the link here.")), link),
   };
@@ -43,10 +43,10 @@ export function openOwnShop() {
   } },
   h("div", { class: "switch", role: "radiogroup", "aria-label": "Where your stock list is" }, WAYS.map(([value, label]) => h("label", {}, h("input", { type: "radio", name: "way", value, checked: value === "paste", onchange: () => choose(value) }), h("span", {}, label)))),
   parts.paste, parts.sheet,
-  h("div", { class: "four" }, field("Business name", "name", { value: "My shop" }), field("Currency", "currency", { value: "NGN", maxlength: "3", pattern: "[A-Za-z]{3}" }),
-    field("Money you can spend", "cash", { type: "number", min: "0", value: "1500000" }), field("Fewest days of stock to keep", "cover", { type: "number", min: "0", max: "365", value: "3" })),
+  h("details", {}, h("summary", {}, "Name, currency and limits"), h("div", { class: "four" }, field("Business name", "name", { value: "My shop" }), field("Currency", "currency", { value: "NGN", maxlength: "3", pattern: "[A-Za-z]{3}" }),
+    field("Money you can spend", "cash", { type: "number", min: "0", value: "1500000" }), field("Fewest days of stock to keep", "cover", { type: "number", min: "0", max: "365", value: "3" }))),
   problems,
-  h("p", { class: "small" }, "Your list stays in this browser. A connected sheet passes through this site, which keeps no copy. If you ask the AI chat, what it reads to answer goes to the AI service."),
+  h("p", { class: "small" }, "Your list stays in this browser. What you ask the AI chat goes to the AI service."),
   h("div", { class: "actions" }, h("button", { type: "submit", class: "primary" }, "Check my stock"), button("Cancel", () => dialog.close())));
   choose("paste");
   const dialog = h("dialog", { id: "own-shop", class: "consent", "aria-labelledby": "own-title" }, h("h2", { id: "own-title", tabindex: "-1", autofocus: true }, "Check your own stock"), form);

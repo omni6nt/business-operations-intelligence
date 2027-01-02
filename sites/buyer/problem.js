@@ -9,7 +9,7 @@ import { linkedOn, SLOTS, suppliersFor } from "./linked.js";
 import { oddPrice } from "./lib/core/quote.js";
 import { askPrice, sendOrder, whatsApp } from "./messages.js";
 import { askForNote, askForQuotes, requestsFor, supplierOf } from "./supplier.js";
-import { button, duration, field, h, inUnit, money, recordsTable, toneOf, TONES, validFor, valuesOf, when } from "./parts.js";
+import { brief, button, duration, field, h, inUnit, money, recordsTable, toneOf, TONES, validFor, valuesOf, when } from "./parts.js";
 import { recordForm } from "./views.js";
 
 const STEPS = ["Look", "Choose", "Countersign", "Do it", "Prove it"];
@@ -32,8 +32,7 @@ export function drawProblem(place, rule) {
   place.replaceChildren(
     h("header", {}, h("a", { href: "#floor", class: "back" }, "Back to the floor"),
       h("h1", { tabindex: "-1" }, item.name),
-      h("p", { class: "tone" }, tone === "trouble" && result.label ? `${result.label === "confirmed" ? "Confirmed" : "Suspected"}. ${problem?.status === "reopened" ? "Reopened" : TONES[tone]}` : TONES[tone]),
-      result.state === "fails" && button("Ask about this", () => document.querySelector("#ask-open").click(), { class: "ask-this" })),
+      h("p", { class: "tone" }, tone === "trouble" && problem?.status === "reopened" ? "Reopened" : tone === "trouble" && result.label === "suspected" ? "Suspected" : TONES[tone])),
     h("ol", { class: "steps" }, STEPS.map((name, index) => h("li", { "data-done": index < due || problem?.status === "resolved" }, h("button", { type: "button", disabled: index > due, "aria-current": index === step ? "step" : null, onclick: () => { ui.step = index; refresh(); } }, h("span", { "aria-hidden": "true" }, index < due || problem?.status === "resolved" ? "✓" : String(index + 1)), name)))),
     h("div", { class: "pane" }, view));
   if (!same) place.querySelector("h1").focus({ preventScroll: true });
@@ -43,12 +42,13 @@ function look({ session, company, result, item, problem, rule }) {
   const facts = result.facts ? explain(company, result) : null;
   const department = company.departments.find(({ id }) => id === result.department);
   return [
-    h("p", { class: "lead" }, result.reason),
+    h("p", { class: "lead big" }, `${brief(company, item, result)}.`),
     chart({ company, item, result }),
+    h("details", { class: "evidence" }, h("summary", {}, "How do we know?"), h("p", {}, result.reason),
     facts && h("dl", { class: "facts" }, facts.workings.map(([label, value, unit]) => h("div", {}, h("dt", {}, label), h("dd", {}, inUnit(company, item, value, unit))))),
     result.why && h("p", {}, h("strong", {}, result.label === "confirmed" ? "Why this is confirmed. " : "Why this is only suspected. "), result.why),
     facts && h("p", {}, h("strong", {}, "What the records can't tell you. "), facts.unknown),
-    h("details", { class: "evidence" }, h("summary", {}, `See the ${result.evidence.length} records behind this`), recordsTable(company, result.evidence), h("p", { class: "small" }, `Checked for ${department.name}. Contact: ${department.contact}.`)),
+    h("h3", {}, `The ${result.evidence.length} records behind this`), recordsTable(company, result.evidence), h("p", { class: "small" }, `Checked for ${department.name}. Contact: ${department.contact}.`)),
     result.state === "fails" && !problem
       ? h("div", { class: "actions" }, button("See the fixes", () => act({ do: "investigate", rule }), { class: "primary" }))
       : problem && stepFor(problem) > 0 ? h("div", { class: "actions" }, button("Back to where you were", () => { ui.step = null; refresh(); })) : null,
@@ -74,27 +74,37 @@ function choose({ session, company, rule, result, item, problem }) {
   const optionOf = ({ option, id }) => option ?? id;
   const offers = sellers.length ? responses.filter((response) => response.quoteId && !problem.quotes[response.id]?.told && optionOf(response) === optionOf(picked)).sort((a, b) => a.cost - b.cost) : [];
   const quote = picked.quoteId && problem.quotes[picked.id];
+  // One fix to look at. The others wait behind a click.
+  const [best, ...rest] = responses;
+  const row = (response) => h("label", { class: "option", "data-response": response.id, "data-risk": response.risk[0], "data-fits": fitsLimits(response) },
+    h("input", { type: "radio", name: "response", value: response.id, checked: response === picked, onchange: () => { ui.picked = response.id; refresh(); document.querySelector(`[data-response="${response.id}"] input`)?.focus(); } }),
+    h("span", { class: "what" }, h("strong", {}, response.label), response.suggested && h("em", {}, "Suggested"), h("span", {}, response.effect)),
+    h("span", { class: "cost" }, costText(company, response), h("small", {}, response.quoteId ? "Supplier's price" : response.kind === "order" ? "Estimate" : "")),
+    h("span", { class: "time" }, duration(response.days)),
+    h("span", { class: "risk" }, h("b", {}, `${response.risk[0][0].toUpperCase()}${response.risk[0].slice(1)} risk`), response !== best && h("small", {}, response.risk[1])),
+    !fitsLimits(response) && h("span", { class: "over" }, limitText(response)));
+  const linked = linkedOn(item);
+  const roomForMore = canAdd && linked.length < SLOTS.length;
+  const addButton = () => button("Add a supplier's website", () => openAddSupplier({ item, company }), { id: "add-supplier", class: linked.length ? "" : "primary" });
+  // Before there is a price, asking for one is the next thing to do. After that, signing is.
+  const priced = Boolean(picked.quoteId);
+  const ahead = asks.length > 0 || roomForMore;
+  const take = button("Take this to countersign", () => { ui.picked = null; act({ do: "propose", rule, response: picked.id }); }, { class: priced || !ahead ? "primary" : "quiet", disabled: !fitsLimits(picked) });
+  const words = asks.length > 1 ? (offers.length ? "Ask for new prices" : "Ask both suppliers for their prices") : offers.length ? "Ask for a new price" : asks.length ? `Ask ${asks[0].supplier.name} for its price` : "";
+  const ask = asks.length > 0 && button(words, (event) => getQuotes({ item, asks, rule, response: picked, trigger: event.currentTarget }), { id: "get-quote", class: priced ? "" : "primary" });
+  const agents = asks.length > 0 && !offers.length && SITE_PAYS_FOR_AI && button("Let the AI agents ask", () => document.dispatchEvent(new CustomEvent("ask-agents", { detail: `Get ${asks.length > 1 ? "both suppliers' prices" : "the supplier's price"} for the best fix for ${item.name}` })), { id: "agents-ask" });
   return [
     failed && h("p", { class: "warning" }, `${failed.what}. ${failed.text}`),
     quote?.told && h("div", { class: "quoted" }, h("h3", {}, `What ${quote.supplier} told you`), h("p", {}, `${money(company, quote.total)} for ${quote.quantity} ${item.unit}, in ${duration(quote.leadTimeDays)}. This price is ${validFor(quote.validUntil)}.`), h("p", { class: "small" }, "Somebody typed this in, and nothing was ordered.")),
-    ui.refused.length > 0 && h("div", { class: "refused", role: "status" }, h("h3", {}, "Refused"), ui.refused.map(({ supplier, why }) => h("p", {}, h("strong", {}, `${supplier}. `), why)), h("p", { class: "small" }, "Code checked this, not an AI. Nothing was ordered.")),
+    ui.refused.length > 0 && h("div", { class: "refused", role: "status" }, h("h3", {}, "Refused"), ui.refused.map(({ supplier, why }) => h("p", {}, h("strong", {}, `${supplier}. `), why)), h("p", { class: "small" }, "Checked by code, not by an AI.")),
     offers.length > 0 && exchange({ company, item, offers, quotes: problem.quotes }),
-    chart({ company, item, result, response: picked }),
-    h("div", { class: "options", role: "radiogroup", "aria-label": "Fixes" }, responses.map((response) => h("label", { class: "option", "data-response": response.id, "data-risk": response.risk[0], "data-fits": fitsLimits(response) },
-      h("input", { type: "radio", name: "response", value: response.id, checked: response === picked, onchange: () => { ui.picked = response.id; refresh(); document.querySelector(`[data-response="${response.id}"] input`)?.focus(); } }),
-      h("span", { class: "what" }, h("strong", {}, response.label), response.suggested && h("em", {}, "Suggested"), h("span", {}, response.effect)),
-      h("span", { class: "cost" }, costText(company, response), h("small", {}, response.quoteId ? "Supplier's price" : response.kind === "order" ? "Estimate" : "")),
-      h("span", { class: "time" }, duration(response.days)),
-      h("span", { class: "risk" }, h("b", {}, `${response.risk[0][0].toUpperCase()}${response.risk[0].slice(1)} risk`), h("small", {}, response.risk[1])),
-      !fitsLimits(response) && h("span", { class: "over" }, limitText(response))))),
-    h("div", { class: "actions" },
-      button("Take this to countersign", () => { ui.picked = null; act({ do: "propose", rule, response: picked.id }); }, { class: "primary", disabled: !fitsLimits(picked) }),
-      asks.length > 0 && button(asks.length > 1 ? (offers.length ? "Ask for new prices" : "Ask both suppliers for their prices") : quote ? "Ask for a new price" : `Ask ${asks[0].supplier.name} for its price`, (event) => getQuotes({ item, asks, rule, response: picked, trigger: event.currentTarget }), { id: "get-quote" }),
-      asks.length > 0 && !offers.length && SITE_PAYS_FOR_AI && button("Or have the AI agents ask", () => document.dispatchEvent(new CustomEvent("ask-agents", { detail: `Get ${asks.length > 1 ? "both suppliers' prices" : "the supplier's price"} for the best fix for ${item.name}` })), { id: "agents-ask" }),
-      canAdd && linkedOn(item).length < SLOTS.length && button("Add a supplier's website", () => openAddSupplier({ item, company }), { id: "add-supplier" }),
-      byHand && whatsApp("Ask your supplier on WhatsApp", askPrice(item, picked), { phone: item.phone })),
-    canAdd && linkedOn(item).length > 0 && h("ul", { class: "linked" }, linkedOn(item).map(({ id, name, network, sku }) => h("li", {}, h("span", {}, h("strong", {}, name), ` ${new URL(network).host}, product ${sku}`), button("Remove", () => removeSupplier(item, id), { class: "quiet", "aria-label": `Remove ${name}` })))),
-    byHand && priceForm({ rule, item, response: picked, quote, company }),
+    !offers.length && chart({ company, item, result, response: picked }),
+    h("div", { class: "options", role: "radiogroup", "aria-label": "Fixes" }, [row(best), rest.length > 0 && h("details", { open: rest.includes(picked) }, h("summary", {}, `${rest.length} other ${rest.length === 1 ? "choice" : "choices"}`), rest.map(row))].flat()),
+    h("div", { class: "actions" }, priced ? [take, ask] : [ask, agents, !linked.length && roomForMore && addButton(), take]),
+    byHand && h("details", { class: "others" }, h("summary", {}, linked.length ? "Your suppliers" : "No website? Ask by message"),
+      linked.length > 0 && h("ul", { class: "linked" }, linked.map(({ id, name, network, sku }) => h("li", {}, h("span", {}, h("strong", {}, name), ` ${new URL(network).host}, product ${sku}`), button("Remove", () => removeSupplier(item, id), { class: "quiet", "aria-label": `Remove ${name}` })))),
+      h("div", { class: "actions" }, linked.length > 0 && roomForMore && addButton(), whatsApp("Ask your supplier on WhatsApp", askPrice(item, picked), { phone: item.phone })),
+      priceForm({ rule, item, response: picked, quote, company })),
   ];
 }
 
@@ -110,16 +120,15 @@ const priceForm = ({ rule, item, response, quote, company }) => h("details", { c
 /** What the websites said to each other, and what each offer would mean here. */
 const exchange = ({ company, item, offers, quotes }) => {
   const shown = offers.map((response) => ({ response, quote: quotes[response.id], supplier: supplierOf(item, response.supplierId) }));
-  const [{ response: cheapest, quote: { quantity, deliveryType } }, ...others] = shown;
+  const [{ response: cheapest }, ...others] = shown;
   const odd = ({ quote, response }) => oddPrice(quote.total / quote.quantity, item.deliveries.find(({ id }) => id === response.delivery)?.unitCost ?? quote.unitPrice);
   const good = (response) => response.shouldWork && fitsLimits(response);
   return h("div", { class: "quoted" }, h("h3", {}, `${shown.length > 1 ? "Three" : "Two"} websites just talked`),
-    h("p", {}, `Countersign asked for a price for ${quantity} ${item.unit}, ${deliveryType} delivery.`),
     h("div", { class: "offers" }, shown.map(({ response, quote, supplier }) => h("div", { "data-works": good(response), "data-offer": response.id },
-      h("span", {}, `${supplier.name} answered`), h("strong", {}, money(company, quote.total)), h("b", {}, `Comes in ${duration(quote.leadTimeDays)}`),
-      h("span", { class: "verdict" }, !fitsLimits(response) ? limitText(response) : response.effect), odd({ quote, response }) && h("strong", { class: "odd" }, `Much ${odd({ quote, response }) === "low" ? "cheaper" : "dearer"} than you usually pay. Check before you agree.`), h("small", {}, `${quote.synthetic ? "It says its prices are made up. " : ""}${quote.sku}. Quote ${quote.quoteId}, ${validFor(quote.validUntil)}. `, h("a", { href: supplier.link, target: "_blank", rel: "noopener" }, "Visit its website"))))),
+      h("span", {}, supplier.name), h("strong", {}, money(company, quote.total)), h("b", {}, `Comes in ${duration(quote.leadTimeDays)}`),
+      h("span", { class: "verdict" }, !fitsLimits(response) ? limitText(response) : good(response) ? "In time." : response.risk[1]), odd({ quote, response }) && h("strong", { class: "odd" }, `Much ${odd({ quote, response }) === "low" ? "cheaper" : "dearer"} than you usually pay. Check before you agree.`), h("small", { title: `${quote.sku}. Quote ${quote.quoteId}, ${validFor(quote.validUntil)}.` }, quote.synthetic && "A made-up price. ", h("a", { href: supplier.link, target: "_blank", rel: "noopener" }, "Visit its website"))))),
     !good(cheapest) && others.some(({ response }) => good(response)) && h("p", {}, h("strong", {}, `The cheapest offer is not suggested. ${fitsLimits(cheapest) ? cheapest.risk[1] : limitText(cheapest)}`)),
-    h("p", { class: "small" }, "Nothing was ordered, and nothing else about this company was sent."));
+    h("p", { class: "small" }, "Nothing was ordered."));
 };
 
 async function getQuotes({ item, asks, rule, response, trigger }) {
@@ -152,7 +161,7 @@ async function getQuotes({ item, asks, rule, response, trigger }) {
 }
 
 let person = { name: "", role: "Owner" };
-const exact = (company, response) => h("dl", {}, [["Cost", costText(company, response)], ["Time", duration(response.days)], ["Expect", response.effect], ["Risk", `${response.risk[0][0].toUpperCase()}${response.risk[0].slice(1)}. ${response.risk[1]}`], ["Limits", limitText(response)]].flatMap(([label, value]) => [h("dt", {}, label), h("dd", {}, value)]));
+const exact = (company, response) => h("dl", {}, [["Cost", costText(company, response)], ["Time", duration(response.days)], ["Expect", response.effect], ["Risk", `${response.risk[0][0].toUpperCase()}${response.risk[0].slice(1)}. ${response.risk[1]}`], ...(fitsLimits(response) ? [] : [["Limits", limitText(response)]])].flatMap(([label, value]) => [h("dt", {}, label), h("dd", {}, value)]));
 
 function countersign({ company, rule, problem }) {
   // The approval carries exactly what is on this slip, so it cannot cover anything else.
@@ -170,9 +179,9 @@ function countersign({ company, rule, problem }) {
     setTimeout(() => { ui.step = null; refresh(); }, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 1100);
   } }, h("div", { class: "pair" }, field("Your name", "name", { value: person.name }), field("Your role", "role", { value: person.role })),
   h("button", { type: "submit", class: "primary" }, "Countersign this fix"));
-  const slip = h("div", { class: "slip" }, h("p", { class: "small" }, `For ${itemOf(rule).name}`), h("h2", {}, reviewed.label), exact(company, reviewed), form);
+  const slip = h("div", { class: "slip" }, h("h2", {}, reviewed.label), exact(company, reviewed), form);
   return [slip,
-    h("p", { class: "small" }, "You approve this one fix, once. If its price or effect changes, you will be asked again. There is no sign-in here, so your name is not verified."),
+    h("p", { class: "small" }, "This approves one fix, once. Your name is not verified."),
     h("details", { class: "send-back" }, h("summary", {}, "Not this one"), sendBack)];
 }
 const stamp = (words, by) => h("p", { class: "stamp", role: "status" }, h("strong", {}, words), h("span", {}, by));
@@ -187,10 +196,10 @@ function doIt({ session, company, rule, item, result, problem }) {
     return [signed, order, h("form", { "data-step": "assign", onsubmit: (event) => { event.preventDefault(); act({ do: "assign", rule, department: valuesOf(event.target).department }); } },
       h("h2", {}, "Who will do it?"),
       h("div", { class: "people" }, company.departments.map(({ id, name, contact }) => h("label", {}, h("input", { type: "radio", name: "department", value: id, checked: id === result.department }), h("strong", {}, contact), h("span", {}, name)))),
-      h("button", { type: "submit", class: "primary" }, "Give it to them"), h("p", { class: "small" }, "This page does not send a message. Tell them yourself.")), stop({ rule })];
+      h("button", { type: "submit", class: "primary" }, "Give it to them"), h("p", { class: "small" }, "Tell them yourself. No message is sent.")), stop({ rule })];
   }
-  return [signed, order, h("form", { "data-step": "action", onsubmit: (event) => { event.preventDefault(); const { name, note, at } = valuesOf(event.target); act({ do: "action", rule, name, note, at: `${at}:00${session.zone}` }); } },
-    h("h2", {}, "What was done?"), h("p", {}, "Countersign does not carry anything out. A person does it, and it is written down here."),
+  return [order, h("form", { "data-step": "action", onsubmit: (event) => { event.preventDefault(); const { name, note, at } = valuesOf(event.target); act({ do: "action", rule, name, note, at: `${at}:00${session.zone}` }); } },
+    h("h2", {}, "What was done?"),
     h("div", { class: "pair" }, field("Done by", "name", { value: assigned.contact }), field("When", "at", { type: "datetime-local", value: session.stamp(done).slice(0, 16) })),
     field("What they did", "note", { maxlength: "200", value: `${approval.response.label}, as approved` }),
     h("button", { type: "submit", class: "primary" }, "Write it down")), stop({ rule })];
@@ -220,14 +229,13 @@ function prove({ session, company, rule, item, problem, result }) {
   return [
     h("p", { class: "lead" }, ready ? "The new records are in. The rule decides, not a person and not an AI." : missing ? "The two sides do not agree, so this stays open." : recorded && (supplier || byHand) && !claim ? "Your side is recorded. What does the supplier say?" : "Someone says it is done. That is not proof yet."),
     claim && recorded && sides({ item, claim, missing }),
-    !(claim && recorded) && h("ul", { class: "needed" }, required.map(({ text, met }) => h("li", { "data-met": met }, text))),
-    !ready && !missing && h("p", {}, reason),
+    !(claim && recorded) && h("details", {}, h("summary", {}, "What counts as proof?"), h("ul", { class: "needed" }, required.map(({ text, met }) => h("li", { "data-met": met }, text))), !ready && !missing && h("p", {}, reason)),
     ready ? h("div", { class: "actions" }, button("Check the result", () => check(rule), { class: "primary" }))
       : recorded && supplier && !claim ? h("div", { class: "actions" }, button(`Ask ${supplier.name} what it delivered`, (event) => getNote({ item, response, rule, trigger: event.currentTarget }), { class: "primary", id: "get-note" }))
       : recorded && byHand && !claim ? paperForm({ rule, item, response, supplier: byHand.supplier })
       : real ? arrival({ session, rule, item, problem, missing })
-      : missing ? [h("div", { class: "simulate" }, h("h2", {}, "See what happens next"), h("p", {}, "Call the supplier. In this demonstration, you can let the missing ones arrive."), h("div", { class: "actions" }, button("The missing ones arrive", () => next("rest"), { class: "primary" }))), h("details", {}, h("summary", {}, "Or add the records yourself"), recordForm({ only: item.id, done: refresh }))]
-      : [h("div", { class: "simulate" }, h("h2", {}, "See what happens next"), h("p", {}, "Move the clock forward with made-up records. They are marked as a simulation, and the rule treats them like any others."), h("div", { class: "actions" }, button("It goes to plan", () => next(true), { class: "primary" }), ways.includes("short") && button("A few are missing", () => next("short")), button("Something goes wrong", () => next(false)))),
+      : missing ? [h("div", { class: "simulate" }, h("h2", {}, "See what happens next"), h("p", {}, "Call the supplier. In this sample, you can let them arrive."), h("div", { class: "actions" }, button("The missing ones arrive", () => next("rest"), { class: "primary" }))), h("details", {}, h("summary", {}, "Or add the records yourself"), recordForm({ only: item.id, done: refresh }))]
+      : [h("div", { class: "simulate" }, h("h2", {}, "See what happens next"), h("p", {}, "This is a sample shop, so jump to the delivery. Its records are made up."), h("div", { class: "actions" }, button("It goes to plan", () => next(true), { class: "primary" }), ways.includes("short") && button("A few are missing", () => next("short")), button("Something goes wrong", () => next(false)))),
         h("details", {}, h("summary", {}, "Or add the records yourself"), recordForm({ only: item.id, done: refresh }))],
     stop({ rule }),
   ];

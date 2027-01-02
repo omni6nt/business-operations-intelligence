@@ -1,6 +1,6 @@
 // The app: which company and view are open, and the one way any step is taken. Every button,
 // and every agent's action, goes through act(), so all of them meet the same checks.
-import { COMPANIES, SUPPLIERS } from "./config.js";
+import { COMPANIES } from "./config.js";
 import { Floor } from "./floor.js";
 import { Session } from "./lib/session.js";
 import { isOpen, STATUS } from "./lib/workflow.js";
@@ -25,8 +25,7 @@ const listeners = [];
 /** Call something after each change, such as the quick answers. */
 export const onChange = (listener) => listeners.push(listener);
 
-/** A made-up company always says that it is a sample. */
-const listed = () => [...COMPANIES.map((company) => ({ ...company, industry: `Sample ${company.industry.toLowerCase()}` })), ...(ownCompany() ? [{ id: OWN, name: ownCompany().company.name, industry: "Your own company" }] : [])];
+const listed = () => [...COMPANIES, ...(ownCompany() ? [{ id: OWN, name: ownCompany().company.name }] : [])];
 export const go = (route) => { if (location.hash === `#${route}`) show(); else location.hash = route; };
 const route = () => { const [view = "", rule = null] = location.hash.slice(1).split("/"); return { view: ["floor", "records", "history", "rules", "problem"].includes(view) ? view : "start", rule }; };
 
@@ -59,7 +58,7 @@ async function open(id) {
   }
   Object.assign(app, { id: entry.id, session: sessions.get(entry.id), plan: samples.get(entry.id).floor });
   Object.assign(ui, { step: null, picked: null });
-  $("#company").replaceChildren(...listed().map(({ id: value, industry, name }) => h("option", { value, selected: value === entry.id }, `${name.replace(" (fictional)", "")}, ${industry.toLowerCase()}`)));
+  $("#company").replaceChildren(...listed().map(({ id: value, name }) => h("option", { value, selected: value === entry.id }, value === OWN ? name : `${name.replace(" (fictional)", "")} (sample)`)));
   const query = new URLSearchParams({ company: entry.id });
   history.replaceState(null, "", `?${query}${location.hash}`);
   floor.view = null;
@@ -126,7 +125,7 @@ function docket(result) {
   return h("a", { class: "docket", href: `#problem/${result.rule}`, "data-rule": result.rule, "data-tone": tone, "data-state": result.state },
     result.rule === firstToTry() && h("span", { class: "first" }, "New here? Start with this one"),
     h("span", { class: "from" }, company.departments.find(({ id }) => id === result.department).name), h("strong", {}, item.name), h("span", { class: "said" }, brief(company, item, result)),
-    h("span", { class: "tone" }, tone === "trouble" && result.label === "suspected" ? "Suspected. Needs you" : problem?.status === "reopened" ? "Reopened. Needs you" : TONES[tone]));
+    h("span", { class: "tone" }, tone === "trouble" && result.label === "suspected" ? "Suspected" : problem?.status === "reopened" ? "Reopened" : tone === "trouble" ? "" : TONES[tone]));
 }
 function headline(needs) {
   const waiting = needs.filter((result) => ["trouble", "sign"].includes(toneOf(result, problemOf(result.rule)))).length;
@@ -143,7 +142,7 @@ function drawDockets() {
 async function walk() {
   walking = true;
   const list = h("div", { class: "list" });
-  $("#dockets").replaceChildren(h("h1", {}, "Checking every department"), h("p", { class: "small" }, "Fixed rules find the problems, so nothing is guessed. The AI agents explain them, and ask suppliers for prices, when you say so."), list, button("Skip", () => { floor.stop(); walking = false; if (route().view === "floor") drawDockets(); }, { class: "quiet" }));
+  $("#dockets").replaceChildren(h("h1", {}, "Checking every department"), h("p", { class: "small" }, "By fixed rules, so nothing is guessed."), list, button("Skip", () => { floor.stop(); walking = false; if (route().view === "floor") drawDockets(); }, { class: "quiet" }));
   await floor.look(null);
   const finished = await floor.walk((result) => { if (result.state !== "passes") list.append(docket(result)); });
   if (!finished && !walking) return;
@@ -226,7 +225,7 @@ export function changeOwn(edit) {
 }
 export const currentSample = () => samples.get(app.id);
 
-/** The start: the visitor's own shop first, then the samples, then the suppliers' own websites. */
+/** The start: the visitor's own shop first, then the samples. */
 function drawStart() {
   const [first, ...others] = COMPANIES;
   const own = ownCompany()?.company.name;
@@ -236,9 +235,8 @@ function drawStart() {
     own && button(`Open ${own}`, () => enter(OWN).catch(fail), { id: "own-back", class: "main" }),
     button(own ? "Start with a new list" : "Check my shop", openNew, { id: "own-open", class: own ? "" : "main" }),
     sample("Try a sample shop", first, {})].filter(Boolean));
-  const between = (list, last) => list.flatMap((node, index) => [index === 0 ? "" : index === list.length - 1 ? ` ${last} ` : ", ", node]);
-  $("#also").replaceChildren("It also works for ", ...between(others.map((company) => sample(`a ${company.industry.toLowerCase()}`, company, { class: "link" })), "or"), ".",
-    h("br"), "The sample’s suppliers have their own websites: ", ...between(SUPPLIERS.map(({ name, link }) => h("a", { href: link, target: "_blank", rel: "noopener" }, name)), "and"), ".");
+  const between = (list) => list.flatMap((node, index) => [index === 0 ? "" : index === list.length - 1 ? " or " : ", ", node]);
+  $("#also").replaceChildren("It also works for ", ...between(others.map((company) => sample(`a ${company.industry.toLowerCase()}`, company, { class: "link" }))), ".");
 }
 async function enter(id) {
   if (!(await open(id))) return;

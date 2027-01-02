@@ -77,9 +77,9 @@ export function floorTools(needs) {
   return h("div", { class: "tools" },
     sheet && h("div", { class: "following", "data-trouble": Boolean(trouble) }, h("p", {}, h("strong", {}, "Following your Google Sheet")), h("p", { class: "small" }, trouble ?? `Read ${realTime(sheet.readAt)}. Last change ${realTime(sheet.changedAt)}. It is read again every 5 minutes while this page is open.`),
       button("Read it now", () => readAgain({ asked: true }))),
-    h("div", { class: "actions" },
+    h("details", {}, h("summary", {}, "Share or update"), h("div", { class: "actions" },
       whatsApp("Send this list on WhatsApp", morningList({ session, when, needs, address: address() })),
       session.live && h("a", { class: "button", href: reminder({ name: session.company.name, address: address() }), target: "_blank", rel: "noopener" }, "Remind me every morning"),
       session.live && button("Open it on another phone", async () => { const { handOver } = await import("./handoff.js"); handOver(); }),
-      session.live && !sheet && button("Load a newer list", async () => { const { openOwnShop } = await import("./own-shop.js"); openOwnShop(); })));
+      session.live && !sheet && button("Load a newer list", async () => { const { openOwnShop } = await import("./own-shop.js"); openOwnShop(); }))));
 }

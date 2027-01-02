@@ -22,7 +22,7 @@ export async function askForQuotes({ item, asks, onApproved }) {
     says: several ? "This sends exactly three things to each of these websites:" : "This sends exactly three things to another company's website:",
     facts: [...(several ? [] : [["Product", `${item.name} (${request.sku})`]]), ["Quantity", `${request.quantity} ${item.unit}`], ["Delivery", request.deliveryType],
       ...(several ? asks.map(({ supplier, request: { sku } }) => ["Product", `${item.name}, as ${sku}, to ${hostOf(supplier)}`]) : [["Goes to", hostOf(first)]])],
-    promise: "Your cash, limits and records stay here. This is a request for a price, not an order.", check: asks.map(({ supplier }) => supplier),
+    promise: "This is not an order. Your cash, limits and records stay here.", check: asks.map(({ supplier }) => supplier),
   }))) return null;
   // Made here, from the button the person pressed, and used up by the requests below.
   const approved = asks.map((ask) => ({ ...ask, approval: approveRequest({ networkUrl: ask.supplier.network, request: ask.request }) }));
@@ -38,7 +38,7 @@ export async function askForNote({ item, response, onApproved }) {
   const request = { quoteId: response.quoteId };
   if (!(await consent({
     title: `Ask ${supplier.name} what it delivered?`, says: "This sends exactly one thing to another company's website:", yes: "Ask what it delivered",
-    facts: [["Quote", response.quoteId], ["Goes to", hostOf(supplier)]], promise: "Your own count is not sent. Its answer is compared with your count here.", check: [supplier],
+    facts: [["Quote", response.quoteId], ["Goes to", hostOf(supplier)]], promise: "Your own count is not sent.", check: [supplier],
   }))) return null;
   const approval = approveRequest({ networkUrl: supplier.network, request });
   onApproved();

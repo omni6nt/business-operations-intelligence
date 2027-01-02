@@ -49,6 +49,8 @@ describe("the sites in Chrome", { skip }, () => {
   }
   const view = () => page.run(() => {
     const problem = document.querySelector("#problem");
+    // Read what is behind a click too.
+    for (const more of problem.querySelectorAll("details")) more.open = true;
     return {
       view: document.body.dataset.view, toast: document.querySelector("#toast").textContent, toastKind: document.querySelector("#toast").dataset.kind,
       status: problem.dataset.status, step: problem.dataset.step, tone: problem.dataset.tone, text: problem.innerText,
@@ -171,7 +173,7 @@ describe("the sites in Chrome", { skip }, () => {
       await page.until(() => document.querySelectorAll("[data-offer]").length === 2, "both quotes");
       seen = await view();
       assert.match(seen.text, /₦1,570,000\s*Supplier's price/);
-      assert.match(seen.text, /Three websites just talked[\s\S]*40 bags, urgent delivery[\s\S]*Oakmere Foods answered\s*₦1,460,000\s*Comes in 3 days\s*Arrives after stock runs out[\s\S]*Harbour Wholesale answered\s*₦1,570,000\s*Comes in 1 day\s*Arrives before stock runs out[\s\S]*The cheapest offer is not suggested\. Stock runs out first\.[\s\S]*Nothing was ordered/);
+      assert.match(seen.text, /Three websites just talked[\s\S]*Oakmere Foods\s*₦1,460,000\s*Comes in 3 days\s*Stock runs out first[\s\S]*Harbour Wholesale\s*₦1,570,000\s*Comes in 1 day\s*In time[\s\S]*The cheapest offer is not suggested\. Stock runs out first\.[\s\S]*Nothing was ordered/);
       // The cheaper one comes too late, so the rules still suggest the other.
       assert.match(await page.run(() => document.querySelector('[data-response="order-40-urgent"]').innerText), /from Harbour Wholesale\s*Suggested/);
       await press("Take this to countersign");
@@ -249,7 +251,7 @@ describe("the sites in Chrome", { skip }, () => {
     });
 
     const consentTo = () => page.run(() => document.querySelector('#supplier-consent button[value="yes"]').click());
-    const offer = (id) => page.run((value) => document.querySelector(`[data-response="${value}"]`)?.innerText ?? "", id);
+    const offer = (id) => page.run((value) => { for (const more of document.querySelectorAll("#problem details")) more.open = true; return document.querySelector(`[data-response="${value}"]`)?.innerText ?? ""; }, id);
     test("cancelling contacts nobody, and suppliers that are down order nothing", async () => {
       await open("problem/rice-cover");
       await press("See the fixes");
@@ -634,7 +636,7 @@ describe("the sites in Chrome", { skip }, () => {
     await page.until(() => document.querySelector("#problem button"), "the problem");
     await press("See the fixes");
   };
-  const problemText = () => page.run(() => document.querySelector("#problem").innerText);
+  const problemText = () => page.run(() => { for (const more of document.querySelectorAll("#problem details")) more.open = true; return document.querySelector("#problem").innerText; });
   const addSite = async (link, sku, delivery = "urgent") => {
     await press("Add a supplier's website");
     await page.run((value) => { const form = document.querySelector("form[data-step=find]"); form.elements.namedItem("link").value = value; form.requestSubmit(); }, link);
@@ -672,7 +674,7 @@ describe("the sites in Chrome", { skip }, () => {
     assert.equal(web.to(supplier).length, 0, "the sample's supplier is not this shop's supplier");
     // It survives a reload, and it cannot be taken away under a quote that the history needs.
     await page.run(() => location.reload());
-    await page.until(() => document.body.dataset.ready === "" && /product RICE-5/.test(document.querySelector("#problem").innerText), "the same supplier");
+    await page.until(() => document.body.dataset.ready === "" && /product RICE-5/.test(document.querySelector("#problem").textContent), "the same supplier");
   });
 
   test("the owner asks a linked supplier without AI, and a supplier that lies is caught each time", async () => {
@@ -683,7 +685,7 @@ describe("the sites in Chrome", { skip }, () => {
       await allow();
       await page.until((text) => new RegExp(text).test(document.querySelector("#toast").textContent), sku, why.source);
       assert.ok(!/websites just talked/.test(await problemText()), `${sku} was shown as an offer`);
-      assert.match(await problemText(), /Refused\s*Slippery Sam's\. [\s\S]*Code checked this/);
+      assert.match(await problemText(), /Refused\s*Slippery Sam's\. [\s\S]*Checked by code, not by an AI/);
       await press("Remove");
     }
     await addSite(`https://${third}/`, "SHORT-5");
@@ -782,7 +784,7 @@ describe("the sites in Chrome", { skip }, () => {
     use();
     await open("problem/rice-cover", "supermarket", { assistant: true });
     await press("See the fixes");
-    await press("Or have the AI agents ask");
+    await press("Let the AI agents ask");
     await page.until(() => document.querySelector('.ns-consent button[data-d="allow"]'), "the card");
     const buttons = await page.run(() => [...document.querySelectorAll(".ns-consent button")].filter((node) => node.offsetParent).map((node) => node.textContent));
     assert.deepEqual(buttons, ["Allow", "Decline"]);
