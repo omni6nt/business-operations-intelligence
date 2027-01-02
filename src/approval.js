@@ -1,14 +1,14 @@
 // The owner's approval of one exact request to one supplier. It can be used once, soon after
 // it was given, and for nothing else.
 const LIFETIME_MS = 2 * 60 * 1000;
-const FIELDS = ["sku", "quantity", "deliveryType"];
+const FIELDS = ["sku", "quantity", "deliveryType", "quoteId"];
 const issued = new WeakMap();
 
 /** Call this only when the owner presses the approve button for this request. */
 export function approveRequest({ networkUrl, request }, now = Date.now()) {
   const approval = Object.freeze({
     networkUrl,
-    request: Object.freeze(Object.fromEntries(FIELDS.map((field) => [field, request[field]]))),
+    request: Object.freeze(Object.fromEntries(FIELDS.filter((field) => request[field] !== undefined).map((field) => [field, request[field]]))),
   });
   issued.set(approval, now);
   return approval;

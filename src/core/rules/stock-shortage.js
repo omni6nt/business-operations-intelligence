@@ -104,26 +104,44 @@ export const stockShortage = {
     return suggest(orders, (a, b) => a.cost - b.cost);
   },
 
-  /** What must be recorded after the action. `measured` says whether the outcome can be judged. */
-  proof({ item, response, after }) {
+  /**
+   * What must be recorded after the action. `measured` says whether the outcome can be judged.
+   * A supplier that quoted must also say what it delivered, and the company's own counts must
+   * show that much. Neither side's word is enough.
+   */
+  proof({ item, response, after, entries, since, now, claim }) {
     const deliveries = after.filter(({ type }) => type === "delivery");
     const last = Math.max(0, ...deliveries.map(({ at }) => Date.parse(at)));
-    const counted = after.some(({ type, at }) => type === "count" && Date.parse(at) > last);
+    const counted = after.findLast(({ type, at }) => type === "count" && Date.parse(at) > last);
     const received = deliveries.reduce((sum, { value }) => sum + value, 0);
+    const arrived = counted && received > 0 ? arrivedBy({ item, entries, since, now, counted, received }) : null;
+    const missing = claim && arrived !== null ? round(Math.max(0, claim.quantity - arrived)) : 0;
     return {
-      measured: counted,
+      measured: Boolean(counted),
       required: [
         { text: `A delivery of no more than the approved ${response.quantity} ${item.unit}`, met: received > 0 && received <= response.quantity },
-        { text: "A stock count made after the delivery", met: counted && received > 0 },
+        { text: "A stock count made after the delivery", met: Boolean(counted) && received > 0 },
+        ...(response.quoteId ? [
+          { text: claim ? `${claim.supplier} says it delivered ${claim.quantity} ${item.unit}` : "The supplier's own delivery note", met: Boolean(claim) },
+          { text: arrived === null || !claim ? "Your count agrees with it" : `Your own count shows that ${arrived} ${item.unit} arrived`, met: Boolean(claim) && arrived !== null && missing === 0 },
+        ] : []),
       ],
+      missing,
+      gap: !response.quoteId ? null : !claim ? "The records look right. Now ask the supplier what it delivered, so that the two can be compared."
+        : missing ? `${claim.supplier} says it delivered ${claim.quantity} ${item.unit}, but your count shows that ${arrived} arrived. ${missing} ${missing === 1 ? "is" : "are"} missing, so this stays open.` : null,
     };
   },
 
-  /** Plausible records for what follows an action: as planned, or with half the order missing. */
-  simulate({ item, response, works, now, result }) {
+  ways: ({ quoteId, quantity }) => (quoteId && quantity > 1 ? ["short", "rest"] : []),
+  /**
+   * Plausible records for what follows an action: as planned, with half the order missing, a few
+   * short, or the rest of a short delivery.
+   */
+  simulate({ item, response, works, now, missing, result }) {
     const { onHand, perDay } = result.facts;
+    if (works === "rest") return [simulated(item, "delivery", now + HOUR, missing), simulated(item, "count", now + 2 * HOUR, onHand + missing)];
     const arrives = now + response.days * DAY;
-    const received = works ? response.quantity : Math.max(1, Math.floor(response.quantity / 2));
+    const received = works === true ? response.quantity : works === "short" ? response.quantity - Math.max(1, Math.round(response.quantity * 0.05)) : Math.max(1, Math.floor(response.quantity / 2));
     const used = [];
     let left = onHand;
     for (let at = now + DAY; at <= arrives; at += DAY) {
@@ -147,3 +165,12 @@ export const stockShortage = {
     return records;
   },
 };
+
+/** How much really came in, from the company's own counts either side of it. A typed delivery is only believed when there is no earlier count. */
+function arrivedBy({ item, entries, since, now, counted, received }) {
+  const all = entriesAbout(entries, item.id, { until: now });
+  const before = all.findLast(({ type, at }) => type === "count" && Date.parse(at) <= since);
+  if (!before) return received;
+  const between = ({ type, at }) => type === "use" && Date.parse(at) > Date.parse(before.at) && Date.parse(at) <= Date.parse(counted.at);
+  return round(Math.max(0, counted.value - before.value + all.filter(between).reduce((sum, { value }) => sum + value, 0)));
+}

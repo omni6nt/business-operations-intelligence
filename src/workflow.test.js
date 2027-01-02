@@ -486,3 +486,51 @@ test("the workflow's code names neither company, and no agent can reach it", asy
   const agents = (await read("../sites/buyer/site-actions.js")) + (await read("../sites/buyer/network.hocon"));
   for (const step of ["propose", "approve", "reject", "assign", "action", "check", "stop", "record", "simulate", "setting", "limit"]) assert.ok(!agents.includes(`do: "${step}"`), step);
 });
+/** An order at a supplier's own price, up to the recorded action. */
+function quoted() {
+  const session = upTo("investigated", SAMPLES.supermarket, "rice-cover");
+  ok(session.act(quoteStep(QUOTE())));
+  ok(session.act({ do: "propose", rule: "rice-cover", response: "order-40-urgent" }));
+  ok(session.act(approveStep(session, "rice-cover")));
+  ok(session.act({ do: "assign", rule: "rice-cover", department: "stock" }));
+  ok(session.act(actionStep("rice-cover", day(29, "08:10"))));
+  return session;
+}
+const NOTE = (over = {}) => ({ do: "note", rule: "rice-cover", supplier: "Harbour Wholesale", note: { noteId: "DN-1", quoteId: "HW-1", quantity: 40, synthetic: true, ...over } });
+test("a supplier that quoted must say what it delivered before anything closes", () => {
+  const session = quoted();
+  ok(session.act({ do: "simulate", rule: "rice-cover", works: true }));
+  refused(session, { do: "check", rule: "rice-cover" }, /ask the supplier what it delivered/);
+  ok(session.act(NOTE()));
+  ok(session.act({ do: "check", rule: "rice-cover" }));
+  assert.equal(latest(session, "rice-cover").status, "resolved");
+  assert.deepEqual(Session.restore(SAMPLES.supermarket, session.save()).problems, session.problems);
+});
+test("a short delivery stays open until the company's own count shows the rest", () => {
+  const session = quoted();
+  ok(session.act({ do: "simulate", rule: "rice-cover", works: "short" }));
+  ok(session.act(NOTE()));
+  // There is enough rice for the rule to pass, and still it does not close.
+  assert.equal(session.detect().results.find(({ rule }) => rule === "rice-cover").state, "passes");
+  refused(session, { do: "check", rule: "rice-cover" }, /says it delivered 40 bags, but your count shows that 38 arrived. 2 are missing/);
+  ok(session.act({ do: "simulate", rule: "rice-cover", works: "rest" }));
+  assert.equal(session.outcome("rice-cover").missing, 0);
+  refused(session, { do: "simulate", rule: "rice-cover", works: "rest" }, /Nothing is missing/);
+  ok(session.act({ do: "check", rule: "rice-cover" }));
+  assert.equal(latest(session, "rice-cover").status, "resolved");
+  assert.deepEqual(Session.restore(SAMPLES.supermarket, session.save()).problems, session.problems);
+});
+test("writing down a full delivery does not hide that fewer arrived", () => {
+  const session = quoted();
+  // 24 bags were counted before. Writing 40 delivered but counting 58, with 4 sold, means 38 came.
+  addAll(session, "rice", [["use", day(29, "12:00"), 4], ["delivery", day(30, "08:30"), 40], ["count", day(30, "09:00"), 58]]);
+  ok(session.act(NOTE()));
+  assert.equal(session.outcome("rice-cover").missing, 2);
+});
+test("a delivery note is refused when it is wrong, early, or nobody quoted", () => {
+  const session = quoted();
+  for (const [over, reason] of [[{ quoteId: "HW-2" }, /different quote/], [{ quantity: 41 }, /more than was approved/], [{ quantity: 0 }, /usable quantity/], [{ synthetic: false }, /demonstration/], [{ noteId: "<b>" }, /reference/]]) refused(session, NOTE(over), reason);
+  refused(upTo("checking", SAMPLES.supermarket, "rice-cover", "order-40-urgent"), NOTE(), /No supplier quoted/);
+  refused(upTo("assigned", SAMPLES.supermarket, "rice-cover", "order-40-urgent"), NOTE(), /once an action is recorded/);
+  refused(upTo("checking", SAMPLES.supermarket, "rice-cover", "order-40-urgent"), { do: "simulate", rule: "rice-cover", works: "short" }, /no recorded action/);
+});

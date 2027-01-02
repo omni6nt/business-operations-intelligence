@@ -48,10 +48,10 @@ describe("built sites", () => {
     assert.equal(supplier.peer_policy.mode, "closed");
   });
 
-  test("the buyer shares only its stateless check, with everyone, and the supplier one action with the buyer", async () => {
+  test("the buyer shares only its stateless check, with everyone, and the supplier a price and a delivery note with the buyer", async () => {
     const shared = async (site) => { const list = []; (await load(`${site}/bridge/bridge-actions.js`)).registerActions({ register: (action) => list.push(action) }); return list.map(({ name, effect, callerOrigins, availability }) => ({ name, effect, callerOrigins, availability })); };
     assert.deepEqual(await shared("buyer"), [{ name: "check_operations", effect: "read", callerOrigins: ["*"], availability: "bridge" }]);
-    assert.deepEqual(await shared("supplier"), [{ name: "get_quote", effect: "read", callerOrigins: [origins.buyer], availability: "bridge" }]);
+    assert.deepEqual(await shared("supplier"), ["get_quote", "get_delivery_note"].map((name) => ({ name, effect: "read", callerOrigins: [origins.buyer], availability: "bridge" })));
   });
 
   test("the shared check gives the engine's own answer, and refuses what it cannot read", async () => {

@@ -19,3 +19,12 @@ export function quoteProblem(quote, { sku, quantity, deliveryType }, now) {
   // Nobody holds a price for longer in the demonstration, so treat it as a fault.
   return end > now + DAY ? "The quote's expiry is not believable." : null;
 }
+
+/** Why a supplier's delivery note cannot be used for an approved order, or null when it can. */
+export function noteProblem(note, { quoteId, quantity }) {
+  if (!isObject(note) || note.quoteId !== quoteId) return "The delivery note is for a different quote.";
+  if (note.synthetic !== true) return "The delivery note is not marked as a demonstration.";
+  if (!/^[A-Za-z0-9-]{1,40}$/.test(note.noteId ?? "")) return "The delivery note has no usable reference.";
+  if (!Number.isSafeInteger(note.quantity) || note.quantity < 1) return "The delivery note has no usable quantity.";
+  return note.quantity > quantity ? "The delivery note is for more than was approved." : null;
+}

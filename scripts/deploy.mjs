@@ -1,7 +1,8 @@
 // Publishes both sites to your own Vercel account, then checks the live addresses.
 //
 //   npm run deploy
-//   npm run deploy -- --with-key     also asks for an Otari key, for the AI chat
+//   npm run deploy -- --with-key          also asks for an Otari key, for the AI chat
+//   npm run deploy -- --with-cloudflare   the same, for a free Cloudflare account
 //
 // It signs in with Vercel's own tool, shows which account it is, and waits for your yes. It
 // creates two projects the first time and updates them after that. It uses no paid service.
@@ -16,6 +17,10 @@ import { checkLive } from "./check-live.mjs";
 
 const PROJECTS = { buyer: "countersign-floor", supplier: "harbour-wholesale-demo" };
 const CLI = "vercel@69";
+/** What each option asks for, and what makes the site able to pay for its AI chat. */
+const KEYS = { "--with-key": ["OTARI_API_KEY"], "--with-cloudflare": ["CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN"] };
+const PAYING = ["OTARI_API_KEY", "CLOUDFLARE_API_TOKEN", "AI_GATEWAY_API_KEY"];
+const wanted = Object.entries(KEYS).filter(([option]) => process.argv.includes(option)).flatMap(([, names]) => names);
 
 /** Run Vercel's tool. Arguments are fixed words, ids and paths, and paths are quoted for the shell. */
 function vercel(args, { show = false, cwd, allowFailure = false } = {}) {
@@ -49,16 +54,16 @@ try {
   // If Vercel will not say, assume there is none: the chat then asks for the visitor's own account.
   const listed = vercel(["api", `/v9/projects/${PROJECTS.buyer}/env`, "--raw"], { allowFailure: true });
   const { envs = [] } = listed.ok ? JSON.parse(listed.text || "{}") : {};
-  const funded = process.argv.includes("--with-key") || envs.some(({ key }) => ["OTARI_API_KEY", "AI_GATEWAY_API_KEY"].includes(key));
+  const funded = [...wanted, ...envs.map(({ key }) => key)].some((key) => PAYING.includes(key));
   console.log(funded ? "AI chat: paid for by this site.\n" : "AI chat: visitors can connect their own AI account. Everything else needs no AI. To pay for it yourself, add --with-key.\n");
   await buildSites({ out, origins, funded });
 
   for (const [site, project] of Object.entries(PROJECTS)) {
     const folder = path.join(out, site);
     vercel(["link", "--yes", "--project", project, "--cwd", folder]);
-    if (site === "buyer" && process.argv.includes("--with-key")) {
-      console.log("Vercel now asks for the key. It goes to your own project, and is never saved in this folder.");
-      vercel(["env", "add", "OTARI_API_KEY", "--environment", "production", "--sensitive", "--force", "--confirm-name", "OTARI_API_KEY", "--cwd", folder], { show: true });
+    for (const name of site === "buyer" ? wanted : []) {
+      console.log(`\nVercel now asks for the value of ${name}. It goes to your own project, and is never saved in this folder.`);
+      vercel(["env", "add", name, "--environment", "production", "--sensitive", "--force", "--confirm-name", name, "--cwd", folder], { show: true });
     }
     console.log(`Publishing ${project}...`);
     vercel(["deploy", "--prod", "--yes", "--cwd", folder], { show: true });

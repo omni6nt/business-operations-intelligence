@@ -1,6 +1,6 @@
 # A company in one file
 
-Countersign knows no business by name. Everything about one is in a JSON file, such as [`companies/guesthouse.json`](../companies/guesthouse.json). Under **Rules** on the site, download any sample, edit it and load it back. It stays in your browser.
+Countersign knows no business by name. Everything about one is in a JSON file, such as [`companies/guesthouse.json`](../companies/guesthouse.json). Under **Rules** on the site, download any sample, edit it and load it back. It stays in your browser. For stock alone there is a shorter way: **check your own stock list** makes this file from a pasted spreadsheet.
 
 ```json
 { "startsAt": "2026-12-29T07:00:00+01:00", "company": { }, "entries": [ ], "floor": { } }

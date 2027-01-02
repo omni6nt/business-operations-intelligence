@@ -2,8 +2,8 @@
 // session for a step, and the session decides whether it may be taken.
 import { act, app, go, itemOf, problemOf, refresh, toast, ui } from "./app.js";
 import { chart } from "./charts.js";
-import { explain, quoteRequest } from "./lib/core/respond.js";
-import { askForQuote, supplierOf } from "./supplier.js";
+import { explain, quoteRequest, waysFor } from "./lib/core/respond.js";
+import { askForNote, askForQuote, supplierOf } from "./supplier.js";
 import { button, duration, field, h, inUnit, money, realTime, recordsTable, toneOf, TONES, valuesOf, when } from "./parts.js";
 import { recordForm } from "./views.js";
 
@@ -148,23 +148,52 @@ function prove({ session, company, rule, item, problem, result }) {
   if (problem.status === "resolved") {
     const proof = problem.history.at(-1);
     return [h("div", { class: "slip proven" }, h("p", { class: "small" }, "Closed with proof"), h("h2", {}, problem.approval.response.label), h("p", {}, proof.text), stamp("Proven", "by new records")),
+      problem.claim && sides({ item, claim: problem.claim, missing: 0 }),
       chart({ company, item, result }),
       h("details", { class: "evidence", open: true }, h("summary", {}, `The ${proof.evidence.length} records that prove it`), recordsTable(company, session.records(proof.evidence))),
       h("div", { class: "actions" }, h("a", { class: "button primary", href: "#floor" }, "Back to the floor"), h("a", { class: "button", href: "#history" }, "See the full history"))];
   }
   if (problem.status === "cleared") return [h("p", { class: "lead" }, problem.history.at(-1).text), h("div", { class: "actions" }, h("a", { class: "button primary", href: "#floor" }, "Back to the floor"))];
-  const { outcome, required, reason } = session.outcome(rule);
+  const { outcome, required, reason, missing } = session.outcome(rule);
+  const { response } = problem.approval;
+  const { claim } = problem;
+  const supplier = response.quoteId ? supplierOf(item) : null;
+  const ways = waysFor(company, rule, response);
+  // Once the delivery and the count are in, only the two sides are left to compare.
+  const recorded = required[0].met && required[1]?.met;
   const ready = outcome !== "waiting";
-  const next = (works) => { const made = act({ do: "simulate", rule, works }, { quiet: true }); if (made.ok) { refresh(); toast(`${made.count} simulated records were added. Now check the result.`); } };
+  const next = (works) => { const made = act({ do: "simulate", rule, works }, { quiet: true }); if (made.ok) { refresh(); toast(`${made.count} simulated records were added.`); } };
   return [
-    h("p", { class: "lead" }, ready ? "The new records are in. The rule decides, not a person and not an AI." : "Someone says it is done. That is not proof yet."),
-    h("ul", { class: "needed" }, required.map(({ text, met }) => h("li", { "data-met": met }, text))),
-    !ready && h("p", {}, reason),
+    h("p", { class: "lead" }, ready ? "The new records are in. The rule decides, not a person and not an AI." : missing ? "The two sides do not agree, so this stays open." : recorded && supplier && !claim ? "Your side is recorded. What does the supplier say?" : "Someone says it is done. That is not proof yet."),
+    claim && recorded && sides({ item, claim, missing }),
+    !(claim && recorded) && h("ul", { class: "needed" }, required.map(({ text, met }) => h("li", { "data-met": met }, text))),
+    !ready && !missing && h("p", {}, reason),
     ready ? h("div", { class: "actions" }, button("Check the result", () => check(rule), { class: "primary" }))
-      : [h("div", { class: "simulate" }, h("h2", {}, "See what happens next"), h("p", {}, "Move the clock forward with made-up records. They are marked as a simulation, and the rule treats them like any others."), h("div", { class: "actions" }, button("It goes to plan", () => next(true), { class: "primary" }), button("Something goes wrong", () => next(false)))),
+      : recorded && supplier && !claim ? h("div", { class: "actions" }, button(`Ask ${supplier.name} what it delivered`, (event) => getNote({ item, response, rule, trigger: event.currentTarget }), { class: "primary", id: "get-note" }))
+      : missing ? [h("div", { class: "simulate" }, h("h2", {}, "See what happens next"), h("p", {}, "Call the supplier. In this demonstration, you can let the missing ones arrive."), h("div", { class: "actions" }, button("The missing ones arrive", () => next("rest"), { class: "primary" }))), h("details", {}, h("summary", {}, "Or add the records yourself"), recordForm({ only: item.id, done: refresh }))]
+      : [h("div", { class: "simulate" }, h("h2", {}, "See what happens next"), h("p", {}, "Move the clock forward with made-up records. They are marked as a simulation, and the rule treats them like any others."), h("div", { class: "actions" }, button("It goes to plan", () => next(true), { class: "primary" }), ways.includes("short") && button("A few are missing", () => next("short")), button("Something goes wrong", () => next(false)))),
         h("details", {}, h("summary", {}, "Or add the records yourself"), recordForm({ only: item.id, done: refresh }))],
     stop({ rule }),
   ];
+}
+/** The supplier's word beside the company's own count. */
+const sides = ({ item, claim, missing }) => h("div", { class: "sides", "data-agree": missing === 0 },
+  h("div", {}, h("span", {}, `${claim.supplier} says`), h("strong", {}, `${claim.quantity} ${item.unit}`), h("small", {}, `Delivery note ${claim.noteId}`)),
+  h("b", { "aria-hidden": "true" }, missing === 0 ? "=" : "≠"),
+  h("div", {}, h("span", {}, "Your count shows"), h("strong", {}, `${claim.quantity - missing} ${item.unit}`), h("small", {}, missing === 0 ? "They agree" : `${missing} missing`)));
+
+async function getNote({ item, response, rule, trigger }) {
+  const words = trigger.textContent;
+  try {
+    const answer = await askForNote({ item, response, onApproved: () => { trigger.disabled = true; trigger.textContent = "Asking their website…"; } });
+    if (!answer) return toast("You cancelled. Nobody was contacted.");
+    act({ do: "note", rule, ...answer });
+  } catch (error) {
+    toast(error.message, "failed");
+  }
+  trigger.disabled = false;
+  trigger.textContent = words;
+  return undefined;
 }
 function check(rule) {
   const answer = act({ do: "check", rule });

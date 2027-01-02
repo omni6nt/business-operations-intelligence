@@ -2,6 +2,7 @@
 import { act, app, currentSample, eraseAll, go, toast, useOwnCompany } from "./app.js";
 import { RULE_TYPES } from "./lib/core/company.js";
 import { SUPPLIERS } from "./config.js";
+import { openOwnShop } from "./own-shop.js";
 import { ENTRY_TYPES } from "./lib/core/entries.js";
 import { isOpen, STATUS } from "./lib/workflow.js";
 import { button, duration, field, h, money, realTime, RECORDS, recordsTable, SETTINGS, valuesOf, when } from "./parts.js";
@@ -90,7 +91,8 @@ export function drawRules(place) {
     })),
     h("aside", {}, h("h2", {}, "Spending limits"), number({ label: "Cash you can use", unit: company.currency, value: company.limits.cash, step: { do: "limit", limit: "cash" } }), number({ label: "Most for one order", unit: company.currency, value: company.limits.singleOrder, step: { do: "limit", limit: "singleOrder" } }),
       session.committed > 0 && h("p", { class: "small" }, `${money(company, session.committed)} is already spent on, or promised to, approved fixes.`),
-      h("h2", {}, "Use it for another business"), h("p", {}, "A company is one file: departments, things to watch, rules, records and a floor plan. Download this one, edit it, and load it back. It stays in this browser."),
+      h("h2", {}, "Use it for your own shop"), h("p", {}, "Paste your stock list from a spreadsheet. It stays in this browser."), h("div", { class: "actions" }, button("Check my own stock", openOwnShop)),
+      h("h2", {}, "Or set up everything"), h("p", {}, "A company is one file: departments, things to watch, rules, records and a floor plan. Download this one, edit it, and load it back. It stays in this browser."),
       h("div", { class: "actions" }, button("Download this company", () => download(`${app.id}.json`, currentSample())),
         h("label", { class: "button" }, "Load a company file", h("input", { type: "file", id: "own-file", accept: ".json,application/json", class: "visually-hidden", onchange: async (event) => {
           const [file] = event.target.files;

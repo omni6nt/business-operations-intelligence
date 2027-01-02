@@ -7,7 +7,7 @@ Both sites pass the official Stage 1 checks on local copies. Run them on the liv
 | Network | `countersign` | `harbour_wholesale` |
 | Agents | `floor_lead`, `investigator`, `fixer` | `quotation_agent` |
 | Calls | Harbour Wholesale, after the visitor agrees each time | Its agents call nobody. Its page calls `check_operations` when a visitor presses the button |
-| Shares | `check_operations`, with every site | `get_quote`, with Countersign only |
+| Shares | `check_operations`, with every site | `get_quote` and `get_delivery_note`, with Countersign only |
 | Pays for AI | Itself when it has a key, otherwise the visitor connects their own account | The same |
 
 ## What the agents can do
@@ -27,7 +27,7 @@ There is no action for choosing, approving, assigning, recording or closing. An 
 3. **A request is checked before the person sees it.** `consent.js` blocks a request that mentions private matters or is too long to show in full. It is a word list, so it is a second barrier, not a guarantee.
 4. **Every request to another site needs its own yes.** The runtime's "Always allow" counts as "allow once".
 5. **Code judges a quote, not a model.** The exact quote travels as a private field beside the agent's words. `src/core/quote.js` checks it.
-6. **The supplier works without AI.** The Ask for its price button finds the supplier through its `agent-manifest.json` and calls the same shared action, with one approval for three fields.
+6. **The supplier works without AI.** The Ask for its price button finds the supplier through its `agent-manifest.json` and calls the same shared action, with one approval for three fields. The delivery note works the same way, with one field. Agents do not get that one: a delivery is checked against a count, not in a chat.
 
 ## Official files
 

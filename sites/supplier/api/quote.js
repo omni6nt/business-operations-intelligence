@@ -1,5 +1,4 @@
-import { randomUUID } from "node:crypto";
-import { createQuote } from "../lib/quote.js";
+import { createQuote, referenceFor } from "../lib/quote.js";
 
 // Filled in by the build. BUYER_ORIGIN, when it is set, replaces it.
 const BUYER = "{{origin_buyer}}";
@@ -51,7 +50,7 @@ export default async function handler(req, res) {
     return res.status(400).json({ ok: false, reason: "Only SKU, quantity and delivery type may be sent to this supplier." });
   }
 
-  const result = createQuote(body, { id: `HW-${randomUUID().slice(0, 8).toUpperCase()}` });
+  const result = createQuote(body);
   if (!result.ok) return res.status(result.status).json(result);
-  return res.status(200).json(result);
+  return res.status(200).json({ ...result, quote: { ...result.quote, quoteId: referenceFor(body) } });
 }

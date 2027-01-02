@@ -14,7 +14,7 @@ Countersign is an open agentic website for that. Open it and you are on the floo
 2. **Choose.** Fixes are compared on cost, time, risk and your own limits. One press asks the supplier's own website for its real price.
 3. **Countersign.** You approve one exact fix, once.
 4. **Do it.** A person does the work and writes down what was done.
-5. **Prove it.** Only new records can close the problem. If they say it did not work, it opens again with its history.
+5. **Prove it.** Only new records can close the problem. When a supplier sold you the fix, its website says what it delivered, and your own count has to agree: 40 bags on its note and 38 on your shelf is not fixed. If the records say it did not work, the problem opens again with its history.
 
 All companies, suppliers and figures are fictional.
 
@@ -30,7 +30,9 @@ The agents have no action for approving, recording or closing anything. They are
 
 ## For almost any business
 
-A company is [one file](docs/company-file.md): departments, things to watch, rules, records and a floor plan. Three are included, and no code names any of them. Load your own under **Rules**.
+Got a shop? Press **check your own stock list** and paste a table from a spreadsheet: products, stock, delivery days, cost and a few days of sales. It stays in your browser.
+
+Behind that, a company is [one file](docs/company-file.md): departments, things to watch, rules, records and a floor plan. Three are included, and no code names any of them. Load your own under **Rules**.
 
 Other agentic sites can use the engine too. Countersign shares one action with everyone, `check_operations`: send a company and its records, get back what fails, why, and which records show it. It runs in the visitor's browser and stores nothing. [Harbour Wholesale does this](https://harbour-wholesale-demo.vercel.app/#warehouse) with its own stock, using [one small file](sites/supplier/check-with-countersign.js) that any site can copy.
 
@@ -50,6 +52,7 @@ npm run deploy   # publish both sites to your own Vercel account
 |---|---|
 | `src/core` | The engine: rules, findings, fixes and proof. [How it works](docs/detection-engine.md) |
 | `src/workflow.js`, `src/session.js` | From a problem to a proven fix. [The controls](docs/problem-to-fix.md) |
+| `src/stock-list.js` | A pasted spreadsheet becomes a company |
 | `companies` | The three sample companies |
 | `sites/buyer` | Countersign: the floor, the steps, and its agents |
 | `sites/supplier` | Harbour Wholesale, a separate fictional supplier with its own agent |

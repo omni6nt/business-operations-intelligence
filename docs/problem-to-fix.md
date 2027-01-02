@@ -28,15 +28,23 @@ The browser saves only the log. When it is read, each step goes through the same
 
 | Rule | Records needed after the action | Passes when |
 |---|---|---|
-| `stock_shortage` | A delivery no larger than approved, then a stock count | The rule passes |
+| `stock_shortage` | A delivery no larger than approved, then a stock count. If a supplier's quote was used, its delivery note too | The rule passes, and the company's counts show that everything on the note arrived |
 | `overspending` | The approved transfer or limit increase, no larger than approved, and no other change | The rule passes, and a budget that gave money stays within its limit |
 | `rising_reading` | An inspection, then the rule's number of new readings | Those readings alone pass the rule |
 
 The check fails if the rule still fails on new records and everything needed has arrived, or was due. Old, contradictory or too few records are neither a pass nor a failure.
 
+## Two sides of one delivery
+
+When a fix was approved at a supplier's own price, its site must also say what it delivered (`get_delivery_note`). Only the quote's reference is sent, after the visitor agrees.
+
+What arrived is worked out from the company's own counts: the count after, minus the count before, plus what was sold between them. So typing "40 delivered" does not hide that 38 came. While anything is missing the problem stays open, even when there is enough stock for the rule to pass.
+
+The demo supplier is fictional and keeps no database. Its note answers as if the order had been placed and sent in full, and its reference has a check character, not a signature.
+
 ## Simulation
 
-"See what happens next" adds made-up records for the time after an action, so that a visitor can see both endings. They are marked Simulation wherever they appear. The rule treats them like any others. Nothing is made up about another problem that is waiting for its own proof.
+"See what happens next" adds made-up records for the time after an action, so that a visitor can see each ending: as planned, a few missing, or half missing. They are marked Simulation wherever they appear. The rule treats them like any others. Nothing is made up about another problem that is waiting for its own proof.
 
 ## Limits
 

@@ -1,10 +1,11 @@
 // Pays for visitors' AI, so that nobody needs a key. Follows "Paying for visitors' model calls"
 // in the official guide: fixed model, fixed size, per-visitor limit, no key from the browser.
 //
-// It uses, in this order: an Otari key, a Vercel AI Gateway key, or the project's own Vercel
+// It uses, in this order: an Otari key, a Cloudflare account's free daily allowance, a Vercel AI Gateway key, or the project's own Vercel
 // identity, which needs no stored secret. With none of them it says that AI is resting, and
 // everything else on the site still works.
 const MODEL = "alibaba/qwen3.8-flash";
+const CLOUDFLARE_MODEL = "@cf/zai-org/glm-4.7-flash";
 const OTARI = "https://api.otari.ai/api/v1";
 const OTARI_EU = "https://eu.api.otari.ai/api/v1";
 const GATEWAY = "https://ai-gateway.vercel.sh/v1";
@@ -34,6 +35,9 @@ export function provider(headers, env) {
   // Otari keeps its regions apart, and a key says which one it belongs to.
   const otari = env.OTARI_API_KEY?.trim();
   if (otari) return { url: otari.startsWith("otk_v1_eu_") ? OTARI_EU : OTARI, key: otari };
+  const account = env.CLOUDFLARE_ACCOUNT_ID?.trim();
+  const token = env.CLOUDFLARE_API_TOKEN?.trim();
+  if (token && /^[0-9a-f]{32}$/.test(account ?? "")) return { url: `https://api.cloudflare.com/client/v4/accounts/${account}/ai/v1`, key: token, model: CLOUDFLARE_MODEL };
   const key = env.AI_GATEWAY_API_KEY || headers["x-vercel-oidc-token"] || env.VERCEL_OIDC_TOKEN;
   return key ? { url: GATEWAY, key } : null;
 }
@@ -63,7 +67,7 @@ export async function answerChat({ headers, body, origins, env, now = Date.now()
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${paying.key}` },
     // Only these fields go on, so a visitor cannot choose a dearer model or a longer answer.
-    body: JSON.stringify({ model: MODEL, messages: body.messages, stream: true, max_tokens: MOST_TOKENS, ...(Array.isArray(body.tools) && body.tools.length ? { tools: body.tools, tool_choice: "auto" } : {}) }),
+    body: JSON.stringify({ model: paying.model ?? MODEL, messages: body.messages, stream: true, max_tokens: MOST_TOKENS, ...(Array.isArray(body.tools) && body.tools.length ? { tools: body.tools, tool_choice: "auto" } : {}) }),
   }).catch(() => null);
   if (!reply?.ok || !reply.body) {
     console.error("AI provider refused:", reply?.status ?? "no answer");

@@ -37,3 +37,14 @@ test("quote expires ten minutes after creation",()=>{
   const result=createQuote({sku:"RICE-001",quantity:1,deliveryType:"urgent"},{now:new Date("2026-12-29T12:00:00Z")});
   assert.equal(result.quote.validUntil,"2026-12-29T12:10:00.000Z");
 });
+
+test("every reference reads back as its own order line, and a mistyped one is refused", async () => {
+  const { createDeliveryNote, referenceFor } = await import("../lib/quote.js");
+  for (const [sku, { deliveries }] of Object.entries((await import("../lib/pricing.js")).PRODUCTS)) for (const deliveryType of Object.keys(deliveries)) for (const quantity of [1, 40, 200]) {
+    const quoteId = referenceFor({ sku, quantity, deliveryType });
+    const { ok, note } = createDeliveryNote({ quoteId });
+    assert.deepEqual([ok, note?.sku, note?.quantity, note?.quoteId], [true, sku, quantity, quoteId]);
+    assert.equal(createDeliveryNote({ quoteId: quoteId.replace(`${quantity}-`, `${quantity + 1}-`) }).ok, false);
+  }
+  for (const quoteId of [undefined, "", "HW-1", "HW-RU999-AAAAA", "<b>"]) assert.equal(createDeliveryNote({ quoteId }).ok, false);
+});

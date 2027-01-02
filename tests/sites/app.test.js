@@ -172,7 +172,18 @@ describe("the sites in Chrome", { skip }, () => {
       await submit("action");
       await until("checking");
       assert.ok(!/Check the result/.test((await view()).text), "the result could be checked with no new records");
-      await press("It goes to plan");
+      // Two bags go missing. There is enough rice for the rule, and it still stays open.
+      await press("A few are missing");
+      assert.ok(!/Check the result/.test((await view()).text), "it could be closed without the supplier's note");
+      const before = web.to(supplier).length;
+      await press("Ask Harbour Wholesale what it delivered");
+      const asks = await page.until(() => document.querySelector("#supplier-consent")?.innerText, "the second consent card");
+      assert.match(asks, /exactly one thing[\s\S]*HW-RU40-/);
+      assert.equal(web.to(supplier).length, before, "the supplier was contacted before consent");
+      await page.run(() => document.querySelector('#supplier-consent button[value="yes"]').click());
+      await page.until(() => document.querySelector(".sides"), "both sides");
+      assert.match((await view()).text, /40 bags[\s\S]*38 bags[\s\S]*2 missing/);
+      await press("The missing ones arrive");
       await press("Check the result");
       await until("resolved");
       seen = await view();
@@ -183,7 +194,7 @@ describe("the sites in Chrome", { skip }, () => {
       await reload();
       await goTo("history");
       assert.deepEqual(await page.run(() => [...document.querySelectorAll('[data-closed="rice-cover"] li')].map((node) => node.dataset.what)),
-        ["Investigated", "Supplier quoted", "Put forward for approval", "Approved", "Assigned", "Action recorded", "Check passed. Resolved"]);
+        ["Investigated", "Supplier quoted", "Put forward for approval", "Approved", "Assigned", "Action recorded", "Supplier's delivery note", "Check passed. Resolved"]);
       // Only the product, quantity and delivery reached the supplier, and no model was asked.
       assert.ok(web.to(supplier).every(({ url, body }) => !/3000000|1650000|Ada/.test(url + body)));
       assert.ok(web.requests.every(({ path: file, host }) => file !== SITE_ROUTER && host !== MODEL_HOST));
@@ -452,6 +463,23 @@ describe("the sites in Chrome", { skip }, () => {
     assert.match(seen.found[1][1], /46 rolls last 2\.1 days/);
     assert.ok(seen.proof.length > 0 && seen.proof.every((id) => id.startsWith("film")));
     assert.ok(web.requests.every(({ path: file, method }) => file !== SITE_ROUTER && method !== "POST"));
+  });
+  test("a stock list from a spreadsheet is checked on the page, and a bad one changes nothing", async () => {
+    await open();
+    await page.run(() => { location.hash = "start"; });
+    await page.run(() => document.querySelector("#own-open").click());
+    await page.until(() => document.querySelector("#own-shop textarea"), "the stock list form");
+    const send = (text) => page.run((value) => { const form = document.querySelector("#own-shop form"); form.elements.namedItem("table").value = value; form.requestSubmit(); }, text);
+    await send("Product\tIn stock\nSoap\t3");
+    assert.match(await page.until(() => document.querySelector("#own-shop .problems").textContent, "the problems"), /Nothing was loaded yet[\s\S]*Delivery days/);
+    await send("Product\tIn stock\tDelivery days\tCost each\tMon\tTue\tWed\nGarri 2kg\t6\t3\t1500\t4\t5\t3\nMatches\t400\t3\t50\t4\t5\t3");
+    await page.until(() => document.body.dataset.view === "floor" && document.querySelectorAll(".docket").length >= 1 && !document.querySelector("#own-shop"), "the shop's floor");
+    const seen = await page.run(() => ({ text: document.querySelector("#dockets").innerText, clock: document.querySelector("#clock").textContent }));
+    assert.match(seen.text, /1 thing needs you[\s\S]*Garri 2kg/);
+    assert.match(seen.clock, /^As of/);
+    assert.ok(web.requests.every(({ method }) => method !== "POST"));
+    await goTo("rules");
+    await press("Erase everything I did");
   });
   test("a first visitor is told where to start, until they start", async () => {
     await open();

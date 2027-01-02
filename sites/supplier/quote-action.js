@@ -1,7 +1,7 @@
 // The supplier's one agent capability. It uses the same createQuote as POST /api/quote, so
 // both give the same prices. It creates no order and takes nothing about the buyer.
 import { PRODUCTS } from "./lib/pricing.js";
-import { createQuote } from "./lib/quote.js";
+import { createDeliveryNote, createQuote, referenceFor } from "./lib/quote.js";
 
 /** Private field that carries the exact quote back, beside the text a model writes. */
 export const QUOTE_FIELD = "supplier_quote";
@@ -27,9 +27,18 @@ export function quoteAction(availability, callerOrigins = []) {
     },
     slyData: { writes: [QUOTE_FIELD] },
     execute: ({ sku, quantity, deliveryType }) => {
-      const result = createQuote({ sku, quantity, deliveryType }, { id: `HW-${crypto.randomUUID().slice(0, 8).toUpperCase()}` });
+      const request = { sku, quantity, deliveryType };
+      const result = createQuote(request, { id: referenceFor(request) });
       if (!result.ok) return { ok: false, reason: result.reason };
       return { ok: true, quote: result.quote, sly_data: { [QUOTE_FIELD]: result.quote } };
     },
   };
 }
+
+/** For the buyer's page only. Agents do not get it: a delivery is checked by a person's count, not by a chat. */
+export const deliveryNoteAction = (callerOrigins) => ({
+  name: "get_delivery_note", availability: "bridge", callerOrigins, effect: "read",
+  description: "What this supplier says it delivered against one of its own quote references. Demonstration data: it answers as if the order had been placed and sent. Changes nothing.",
+  inputSchema: { type: "object", required: ["quoteId"], additionalProperties: false, properties: { quoteId: { type: "string", maxLength: 40, description: "The reference on the quote." } } },
+  execute: ({ quoteId }) => createDeliveryNote({ quoteId }),
+});

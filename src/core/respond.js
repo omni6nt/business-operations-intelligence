@@ -31,11 +31,14 @@ export function quoteRequest(company, ruleId, response) {
   return response.kind === "order" && item.supplier ? { sku: item.supplier.sku, quantity: response.quantity, deliveryType: response.delivery } : null;
 }
 
+/** The ways things can go that a simulation can show: true as planned, false badly, and any of the rule's own. */
+export const waysFor = (company, ruleId, response) => [true, false, ...(parts(company, ruleId).type.ways?.(response) ?? [])];
+
 /** Simulated records for what follows an action, and for everything else meanwhile. */
-export function simulate({ company, rule: ruleId, response, works, entries, now, results, busy }) {
+export function simulate({ company, rule: ruleId, response, works, entries, now, results, busy, missing }) {
   const { type, ...context } = parts(company, ruleId);
   const resultOf = (id) => results.find(({ rule }) => rule === id);
-  const made = type.simulate({ ...context, response, works, now, result: resultOf(ruleId) });
+  const made = type.simulate({ ...context, response, works, now, missing, result: resultOf(ruleId) });
   const until = Math.max(...made.map(({ at }) => at));
   // Nothing is made up about another problem that is waiting for its own proof.
   const others = results.filter(({ rule }) => rule !== ruleId && !busy.includes(rule)).flatMap((result) => {
@@ -49,20 +52,21 @@ export function simulate({ company, rule: ruleId, response, works, entries, now,
  * Did the action work?
  * @param added ids of the records added after the action was recorded
  * @param since when the action was done. Older records are never proof, whenever they were added
+ * @param claim what the supplier says it delivered, as { supplier, quantity }, when it was asked
  * @returns {{ outcome: "waiting" | "passed" | "failed", required: object[], reason: string, evidence: string[] }}
  */
-export function checkOutcome({ company, rule: ruleId, response, entries, added, since, now }) {
+export function checkOutcome({ company, rule: ruleId, response, entries, added, since, now, claim = null }) {
   const { type, ...context } = parts(company, ruleId);
   const after = entriesAbout(entries, context.item.id, { until: now }).filter(({ id, at }) => added.includes(id) && Date.parse(at) > since);
-  const { measured, required, judge = entries } = type.proof({ ...context, response, after, entries, now });
+  const { measured, required, judge = entries, gap = null, missing = 0 } = type.proof({ ...context, response, after, entries, since, now, claim });
   const result = detect({ company, entries: judge, now }).results.find(({ rule }) => rule === ruleId);
   const allMet = required.every(({ met }) => met);
   const due = now >= since + response.days * DAY;
-  const answer = (outcome, reason) => ({ outcome, required, reason, evidence: after.map(({ id }) => id) });
+  const answer = (outcome, reason) => ({ outcome, required, reason, missing, evidence: after.map(({ id }) => id) });
 
   if (!measured) return answer("waiting", "New records are needed before anyone can tell.");
   // A failure counts once everything has arrived, or was due to.
   if (result.state === "fails") return allMet || due ? answer("failed", result.reason) : answer("waiting", "The rule still fails, but the response is not due to finish yet.");
   if (result.state !== "passes") return answer("waiting", result.reason);
-  return allMet ? answer("passed", result.reason) : answer("waiting", "The rule passes, but the records do not show that the approved response did it.");
+  return allMet ? answer("passed", result.reason) : answer("waiting", gap ?? "The rule passes, but the records do not show that the approved response did it.");
 }

@@ -59,3 +59,12 @@ test("the chat only says it is ready when somebody can pay for it", async () => 
   assert.equal(await canAnswer(identity, {}, credit("5", false)), false);
   assert.equal(await canAnswer(identity, {}, async () => { throw new Error("offline"); }), false);
 });
+test("a Cloudflare account pays with its own model, and only when both parts are there", async () => {
+  const env = { CLOUDFLARE_ACCOUNT_ID: "a".repeat(32), CLOUDFLARE_API_TOKEN: "token" };
+  const paying = provider({}, env);
+  assert.equal(paying.url, `https://api.cloudflare.com/client/v4/accounts/${"a".repeat(32)}/ai/v1`);
+  assert.match(paying.model, /^@cf\//);
+  assert.equal(provider({}, { ...env, CLOUDFLARE_ACCOUNT_ID: "../evil" }), null);
+  assert.equal(provider({}, { CLOUDFLARE_API_TOKEN: "token" }), null);
+  assert.equal(await canAnswer({}, env), true);
+});

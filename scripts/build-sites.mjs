@@ -42,13 +42,13 @@ export async function buildSites({ out = path.join(ROOT, "dist"), origins, funde
   const buyer = path.join(out, "buyer");
   await addFiles("buyer", buyer, [
     "index.html", "app.css", "icon.svg", "main.js", "app.js", "floor.js", "problem.js", "views.js", "charts.js", "parts.js", "store.js", "facts.js", "ask.js",
-    "supplier.js", "consent.js", "site-actions.js", "check-action.js", "bridge/bridge-actions.js", "lib-ai-router.js", "api/ai/status.js", "api/ai/v1/chat/completions.js",
+    "supplier.js", "own-shop.js", "consent.js", "site-actions.js", "check-action.js", "bridge/bridge-actions.js", "lib-ai-router.js", "api/ai/status.js", "api/ai/v1/chat/completions.js",
   ], values);
   // Vercel reads the functions as modules only with this.
   await writeJson(path.join(buyer, "package.json"), { private: true, type: "module" });
   await cp(path.join(ROOT, "src/core"), path.join(buyer, "lib/core"), { recursive: true, filter: (file) => !file.endsWith(".test.js") });
   for (const { id } of companies) await copy(path.join(ROOT, `companies/${id}.json`), path.join(buyer, `companies/${id}.json`));
-  for (const file of ["supplier-agent.js", "approval.js", "session.js", "workflow.js"]) {
+  for (const file of ["supplier-agent.js", "approval.js", "session.js", "workflow.js", "stock-list.js"]) {
     await copy(path.join(ROOT, "src", file), path.join(buyer, "lib", file));
   }
   await cp(path.join(SITES, "buyer/fonts"), path.join(buyer, "fonts"), { recursive: true });

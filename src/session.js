@@ -4,7 +4,7 @@
 import { detect } from "./core/detect.js";
 import { entryProblems } from "./core/entries.js";
 import { changeCompany } from "./core/company.js";
-import { simulate } from "./core/respond.js";
+import { simulate, waysFor } from "./core/respond.js";
 import { DAY, isObject, parseTime } from "./core/values.js";
 import { costOf, isOpen, MOST_DAYS_AHEAD, openProblem, outcomeOf, responsesFor, settle, take } from "./workflow.js";
 
@@ -125,9 +125,11 @@ export class Session {
   /** Records for what follows an action, all marked as a simulation. They prove things the same way. */
   #simulate({ rule, works }) {
     const problem = this.#problems.find((entry) => entry.rule === rule && entry.status === "checking");
-    if (!problem || typeof works !== "boolean") return refuse("There is no recorded action to follow.");
+    if (!problem || !waysFor(this.#company, rule, problem.approval.response).includes(works)) return refuse("There is no recorded action to follow.");
+    const missing = outcomeOf(problem, this.#view(rule)).missing;
+    if (works === "rest" && !missing) return refuse("Nothing is missing from this delivery.");
     const busy = this.#problems.filter(({ status }) => status === "checking").map((entry) => entry.rule);
-    const made = simulate({ company: this.#company, rule, response: problem.approval.response, works, entries: this.#entries, now: this.now, results: this.detect().results, busy });
+    const made = simulate({ company: this.#company, rule, response: problem.approval.response, works, entries: this.#entries, now: this.now, results: this.detect().results, busy, missing });
     for (const record of made) this.#typed.push({ id: `typed-${this.#typed.length + 1}`, ...record, at: this.stamp(record.at), source: "replay" });
     this.#clock = Math.max(this.#clock, ...made.map(({ at }) => at));
     return { ok: true, count: made.length };

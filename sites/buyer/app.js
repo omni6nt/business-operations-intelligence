@@ -74,7 +74,7 @@ export function refresh({ keepView = false } = {}) {
 function drawFloor() {
   const { session } = app;
   floor.draw({ company: session.company, floor: app.plan, results: session.detect().results, problemOf });
-  $("#clock").textContent = `Sample day: ${when(session.stamp(session.now))}`;
+  $("#clock").textContent = `${app.id === OWN ? "As of" : "Sample day:"} ${when(session.stamp(session.now))}`;
   $("#clock").title = "The sample's own clock. It moves when records are added.";
 }
 
@@ -227,6 +227,7 @@ async function enter(id) {
   walk();
 }
 
+$("#own-open").addEventListener("click", async () => { const { openOwnShop } = await import("./own-shop.js"); openOwnShop(); });
 const fail = (error) => { document.body.dataset.view = "start"; $("#start-title").textContent = "This page could not load the company."; toast(error.message, "failed"); console.error(error); };
 $("#company").addEventListener("change", (event) => { const { view } = route(); open(event.target.value).then(() => go(view === "problem" || view === "start" ? "floor" : view)).catch(fail); });
 addEventListener("hashchange", () => { if (performance.now() - toastAt > 500) $("#toast").textContent = ""; floor.stop(); if (route().view !== "floor") walking = false; show(); });

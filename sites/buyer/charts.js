@@ -27,7 +27,7 @@ function stock({ item, result, response }) {
     s("line", { x1: x(0), x2: x(horizon), y1: y(0), y2: y(0), class: "axis" }),
     ticks.map((day) => text(x(day), H - 14, day === 0 ? "Today" : `Day ${day}`, { "text-anchor": "middle", class: "tick" })),
     gaps.map(([from, to]) => s("rect", { x: x(from), y: y(0) - 7, width: Math.max(2, x(to) - x(from)), height: 7, class: "bad-area" })),
-    gaps.map(([from, to]) => text((x(from) + x(to)) / 2, y(0) - 14, "Nothing left", { "text-anchor": "middle", class: "bad-text" })),
+    gaps.filter(([from, to]) => x(to) - x(from) > 74).map(([from, to]) => text((x(from) + x(to)) / 2, y(0) - 14, "Nothing left", { "text-anchor": "middle", class: "bad-text" })),
     line([...course, [x(horizon), y(0)], [x(0), y(0)]], { class: "area" }), line(course, { class: "course" }),
     text(x(0) + 8, y(onHand) - 10, `${plain(onHand)} ${item.unit}`, { class: "strong" }),
     arrives === null ? [s("line", { x1: x(slowestDeliveryDays), x2: x(slowestDeliveryDays), y1: 18, y2: y(0), class: "mark" }), text(x(slowestDeliveryDays) + 8, 30, "Normal delivery arrives", { class: "note" })]

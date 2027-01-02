@@ -2,7 +2,7 @@
 //
 // A step is something a person did. take() either refuses it, or returns the problem as it is
 // afterwards. No step can ask for "resolved": only checkOutcome() leads there.
-import { quoteProblem } from "./core/quote.js";
+import { noteProblem, quoteProblem } from "./core/quote.js";
 import { checkOutcome, quoteRequest, responsesTo } from "./core/respond.js";
 import { DAY, isObject, parseTime, textProblem } from "./core/values.js";
 
@@ -109,6 +109,17 @@ const STEPS = {
       return done(log({ ...problem, status: "checking", action }, { ...view, now: Math.max(view.now, time) }, { what: "Action recorded", by: action.name, text: action.note, doneAt: time }));
     },
   },
+  /** What the supplier says it delivered. It is compared with the company's own count, never believed alone. */
+  note: {
+    from: ["checking"], otherwise: "A delivery note is only useful once an action is recorded.",
+    run(problem, { supplier, note }, view) {
+      const { response } = problem.approval;
+      if (!response.quoteId) return refuse("No supplier quoted for this response.");
+      const wrong = textProblem(supplier, { max: 60 }) ? "The supplier's name is missing." : noteProblem(note, response);
+      if (wrong) return refuse(wrong);
+      return done(log({ ...problem, claim: { supplier, noteId: note.noteId, quantity: note.quantity } }, view, { what: "Supplier's delivery note", by: supplier, text: `${note.noteId}: says it delivered ${note.quantity}` }));
+    },
+  },
   /** Ask the engine. The person asking cannot influence the answer. */
   check: {
     from: ["checking"], otherwise: "There is nothing to check until an action is recorded.",
@@ -133,13 +144,13 @@ const STEPS = {
 
 /** What the check needs, and what it would say now. */
 export function outcomeOf(problem, { company, entries, now }) {
-  const { action, approval, rule } = problem;
+  const { action, approval, rule, claim } = problem;
   const added = entries.filter(({ source }) => source !== "sample").slice(action.addedBefore).map(({ id }) => id);
-  return checkOutcome({ company, rule, response: approval.response, entries, added, since: action.at, now });
+  return checkOutcome({ company, rule, response: approval.response, entries, added, since: action.at, now, claim });
 }
 
 /** The approval, assignment and action end here. The history keeps them, and cash spent stays spent. */
-const reopen = ({ approval, assigned, action, proposed, ...rest }, status) => ({ ...rest, status, spent: rest.spent + (action ? approval.response.cost : 0) });
+const reopen = ({ approval, assigned, action, proposed, claim, ...rest }, status) => ({ ...rest, status, spent: rest.spent + (action ? approval.response.cost : 0) });
 
 /** What a problem has spent, or has been promised. */
 export const costOf = ({ spent, approval }) => spent + (approval?.response.cost ?? 0);
